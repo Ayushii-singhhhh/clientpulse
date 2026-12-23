@@ -28,7 +28,7 @@ import DeleteClientDialog from "@/components/clients/DeleteClientDialog";
 import InteractionFormModal from "@/components/clients/InteractionFormModal";
 import QuotationFormModal from "@/components/clients/QuotationFormModal";
 import TaskFormModal from "@/components/tasks/TaskFormModal";
-import { isTaskOverdue } from "@/components/tasks/TasksView";
+import { isTaskOverdue } from "@/lib/tasks-utils";
 import { deleteInteractionAction } from "@/app/actions/interactions";
 import {
   deleteQuotationAction,

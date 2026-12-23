@@ -23,6 +23,15 @@ import {
   formatISTDateTime,
   getISTDateKey,
 } from "@/lib/dates";
+import {
+  isTaskOverdue,
+  isReminderDue,
+  isTaskDueToday,
+  isTaskUpcoming,
+  getTaskTabCounts,
+} from "@/lib/tasks-utils";
+
+const VALID_TABS = new Set(["today", "upcoming", "overdue", "completed", "all"]);
 
 const TABS = [
   { id: "today", label: "Today" },
@@ -54,26 +63,39 @@ const STATUS_STYLES = {
     "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-900/60",
 };
 
-export function isTaskOverdue(task, nowMs) {
-  if (task.status === "completed" || !task.dueDate) return false;
-  return new Date(task.dueDate).getTime() < nowMs;
-}
-
-export function isReminderDue(task, nowMs) {
-  if (task.status === "completed" || !task.reminderAt) return false;
-  return new Date(task.reminderAt).getTime() <= nowMs;
-}
-
-export default function TasksView({ tasks, clients, initialNowIso }) {
+export default function TasksView({
+  tasks,
+  clients,
+  initialNowIso,
+  initialTab = "today",
+  initialStatus = "",
+  initialClient = "",
+  initialDate = "",
+}) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState("today");
-  const [clientFilter, setClientFilter] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
-  const [dateFilter, setDateFilter] = useState("");
+  const activeTab = VALID_TABS.has(initialTab) ? initialTab : "today";
+  const clientFilter = initialClient;
+  const statusFilter = initialStatus;
+  const dateFilter = initialDate;
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState(null);
   const [busyTaskId, setBusyTaskId] = useState(null);
   const [actionError, setActionError] = useState("");
+
+  function updateFilters({
+    tab = activeTab,
+    client = clientFilter,
+    status = statusFilter,
+    date = dateFilter,
+  }) {
+    const params = new URLSearchParams();
+    if (tab && tab !== "today") params.set("tab", tab);
+    if (client) params.set("client", client);
+    if (status) params.set("status", status);
+    if (date) params.set("date", date);
+    const qs = params.toString();
+    router.push(qs ? `/tasks?${qs}` : "/tasks");
+  }
 
   const nowMs = useMemo(() => new Date(initialNowIso).getTime(), [initialNowIso]);
   const todayIST = useMemo(() => getISTDateKey(initialNowIso), [initialNowIso]);
@@ -83,46 +105,18 @@ export default function TasksView({ tasks, clients, initialNowIso }) {
     [tasks, nowMs]
   );
 
-  const tabCounts = useMemo(() => {
-    const counts = {
-      today: 0,
-      upcoming: 0,
-      overdue: 0,
-      completed: 0,
-      all: tasks.length,
-    };
-
-    for (const task of tasks) {
-      if (task.status === "completed") {
-        counts.completed += 1;
-        continue;
-      }
-
-      if (isTaskOverdue(task, nowMs)) {
-        counts.overdue += 1;
-      }
-
-      const dueKey = getISTDateKey(task.dueDate);
-      if (dueKey === todayIST) {
-        counts.today += 1;
-      } else if (dueKey && dueKey > todayIST) {
-        counts.upcoming += 1;
-      }
-    }
-
-    return counts;
-  }, [tasks, nowMs, todayIST]);
+  const tabCounts = useMemo(
+    () => getTaskTabCounts(tasks, initialNowIso),
+    [tasks, initialNowIso]
+  );
 
   const visibleTasks = useMemo(() => {
     return tasks.filter((task) => {
       // Tab filter
       if (activeTab === "today") {
-        if (task.status === "completed") return false;
-        if (getISTDateKey(task.dueDate) !== todayIST) return false;
+        if (!isTaskDueToday(task, todayIST)) return false;
       } else if (activeTab === "upcoming") {
-        if (task.status === "completed") return false;
-        const dueKey = getISTDateKey(task.dueDate);
-        if (!dueKey || dueKey <= todayIST) return false;
+        if (!isTaskUpcoming(task, todayIST)) return false;
       } else if (activeTab === "overdue") {
         if (!isTaskOverdue(task, nowMs)) return false;
       } else if (activeTab === "completed") {
@@ -275,7 +269,7 @@ export default function TasksView({ tasks, clients, initialNowIso }) {
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => updateFilters({ tab: tab.id })}
                 className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors cursor-pointer ${
                   isActive
                     ? "bg-indigo-600 text-white"
@@ -300,7 +294,7 @@ export default function TasksView({ tasks, clients, initialNowIso }) {
         <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-zinc-100 dark:border-zinc-800">
           <select
             value={clientFilter}
-            onChange={(e) => setClientFilter(e.target.value)}
+            onChange={(e) => updateFilters({ client: e.target.value })}
             aria-label="Filter by client"
             className="rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 focus:border-indigo-500 focus:outline-none"
           >
@@ -315,7 +309,7 @@ export default function TasksView({ tasks, clients, initialNowIso }) {
 
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => updateFilters({ status: e.target.value })}
             aria-label="Filter by status"
             className="rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 focus:border-indigo-500 focus:outline-none"
           >
@@ -328,7 +322,7 @@ export default function TasksView({ tasks, clients, initialNowIso }) {
           <input
             type="date"
             value={dateFilter}
-            onChange={(e) => setDateFilter(e.target.value)}
+            onChange={(e) => updateFilters({ date: e.target.value })}
             aria-label="Filter by due date (IST)"
             className="rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 focus:border-indigo-500 focus:outline-none"
           />
@@ -336,11 +330,9 @@ export default function TasksView({ tasks, clients, initialNowIso }) {
           {hasSecondaryFilters && (
             <button
               type="button"
-              onClick={() => {
-                setClientFilter("");
-                setStatusFilter("");
-                setDateFilter("");
-              }}
+              onClick={() =>
+                updateFilters({ client: "", status: "", date: "" })
+              }
               className="text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 underline cursor-pointer"
             >
               Reset filters

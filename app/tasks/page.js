@@ -19,7 +19,8 @@ function TasksSkeleton() {
   );
 }
 
-async function TasksContent() {
+async function TasksContent({ searchParams }) {
+  const resolved = await searchParams;
   const userId = await requireUserId();
   const [tasks, clients] = await Promise.all([
     listTasks(userId),
@@ -31,14 +32,22 @@ async function TasksContent() {
       tasks={tasks}
       clients={clients}
       initialNowIso={new Date().toISOString()}
+      initialTab={typeof resolved?.tab === "string" ? resolved.tab : "today"}
+      initialStatus={
+        typeof resolved?.status === "string" ? resolved.status : ""
+      }
+      initialClient={
+        typeof resolved?.client === "string" ? resolved.client : ""
+      }
+      initialDate={typeof resolved?.date === "string" ? resolved.date : ""}
     />
   );
 }
 
-export default function TasksPage() {
+export default function TasksPage({ searchParams }) {
   return (
     <Suspense fallback={<TasksSkeleton />}>
-      <TasksContent />
+      <TasksContent searchParams={searchParams} />
     </Suspense>
   );
 }
