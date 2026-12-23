@@ -1,31 +1,50 @@
 import { Suspense } from "react";
-import { AuthGuard } from "@/components/AuthGuard";
-import PlaceholderPage from "@/components/PlaceholderPage";
+import { getClients } from "@/lib/clients";
+import ClientsView from "@/components/clients/ClientsView";
 
-export default function ClientsPage() {
+function ClientsSkeleton() {
   return (
-    <Suspense fallback={null}>
-      <AuthGuard>
-        <PlaceholderPage
-          title="Clients"
-          description="Manage your personal client directory, contacts, interactions, and quotations."
-          moduleLabel="Planned: Module 2"
-          highlights={[
-            {
-              title: "Client Profiles",
-              detail: "Store company details, contact info, tags, and status.",
-            },
-            {
-              title: "Interactions & Quotes",
-              detail: "Log calls, meetings, notes, and track quotation proposals.",
-            },
-            {
-              title: "AI Client Memory",
-              detail: "Recall key context and preferences before every conversation.",
-            },
-          ]}
-        />
-      </AuthGuard>
+    <div className="space-y-6 animate-pulse">
+      <div className="flex items-center justify-between">
+        <div className="space-y-2">
+          <div className="h-7 w-28 rounded-md bg-zinc-200 dark:bg-zinc-800" />
+          <div className="h-4 w-44 rounded-md bg-zinc-200 dark:bg-zinc-800" />
+        </div>
+        <div className="h-10 w-28 rounded-lg bg-zinc-200 dark:bg-zinc-800" />
+      </div>
+      <div className="h-16 rounded-xl bg-zinc-200 dark:bg-zinc-800" />
+      <div className="h-64 rounded-xl bg-zinc-200 dark:bg-zinc-800" />
+    </div>
+  );
+}
+
+async function ClientsContent({ searchParams }) {
+  const resolved = await searchParams;
+  const query = typeof resolved?.q === "string" ? resolved.q : "";
+  const status = typeof resolved?.status === "string" ? resolved.status : "";
+  const page = Number(resolved?.page) || 1;
+
+  const { clients, pagination } = await getClients({
+    query,
+    status,
+    page,
+    limit: 10,
+  });
+
+  return (
+    <ClientsView
+      clients={clients}
+      pagination={pagination}
+      initialQuery={query}
+      initialStatus={status}
+    />
+  );
+}
+
+export default function ClientsPage({ searchParams }) {
+  return (
+    <Suspense fallback={<ClientsSkeleton />}>
+      <ClientsContent searchParams={searchParams} />
     </Suspense>
   );
 }
