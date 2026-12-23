@@ -19,17 +19,25 @@ import {
   ListChecks,
   IndianRupee,
   Mic,
+  Calendar,
+  Bell,
 } from "lucide-react";
 import ClientStatusBadge from "@/components/clients/ClientStatusBadge";
 import ClientFormModal from "@/components/clients/ClientFormModal";
 import DeleteClientDialog from "@/components/clients/DeleteClientDialog";
 import InteractionFormModal from "@/components/clients/InteractionFormModal";
 import QuotationFormModal from "@/components/clients/QuotationFormModal";
+import TaskFormModal from "@/components/tasks/TaskFormModal";
+import { isTaskOverdue } from "@/components/tasks/TasksView";
 import { deleteInteractionAction } from "@/app/actions/interactions";
 import {
   deleteQuotationAction,
   updateQuotationStatusAction,
 } from "@/app/actions/quotations";
+import {
+  deleteTaskAction,
+  updateTaskStatusAction,
+} from "@/app/actions/tasks";
 import {
   formatISTDate,
   formatISTDateTime,
@@ -42,7 +50,30 @@ const TABS = [
   { id: "history", label: "History" },
   { id: "requirements", label: "Requirements" },
   { id: "quotations", label: "Quotations" },
+  { id: "tasks", label: "Tasks" },
 ];
+
+const TASK_TYPE_LABELS = {
+  task: "Task",
+  follow_up: "Follow-up",
+  commitment: "Commitment",
+};
+
+const TASK_PRIORITY_STYLES = {
+  high: "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/50 dark:text-red-300 dark:border-red-900/60",
+  medium:
+    "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-900/60",
+  low: "bg-zinc-100 text-zinc-600 border-zinc-200 dark:bg-zinc-800 dark:text-zinc-400 dark:border-zinc-700",
+};
+
+const TASK_STATUS_STYLES = {
+  pending:
+    "bg-zinc-100 text-zinc-700 border-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700",
+  in_progress:
+    "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-900/60",
+  completed:
+    "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-900/60",
+};
 
 const INTERACTION_TYPE_STYLES = {
   call: "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-900/60",
@@ -71,6 +102,8 @@ export default function ClientProfileView({
   client,
   interactions = [],
   quotations = [],
+  tasks = [],
+  initialNowIso = "",
 }) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState("overview");
@@ -89,7 +122,17 @@ export default function ClientProfileView({
   const [quotationModalOpen, setQuotationModalOpen] = useState(false);
   const [editingQuotation, setEditingQuotation] = useState(null);
   const [busyQuotationId, setBusyQuotationId] = useState(null);
+
+  // Tasks modal & action state
+  const [taskModalOpen, setTaskModalOpen] = useState(false);
+  const [editingTask, setEditingTask] = useState(null);
+  const [busyTaskId, setBusyTaskId] = useState(null);
   const [actionError, setActionError] = useState("");
+
+  const nowMs = useMemo(
+    () => (initialNowIso ? new Date(initialNowIso).getTime() : 0),
+    [initialNowIso]
+  );
 
   const lastInteraction = interactions[0] || null;
   const lastQuotation = quotations[0] || null;
@@ -215,6 +258,50 @@ export default function ClientProfileView({
     }
   }
 
+  function openAddTask() {
+    setEditingTask(null);
+    setTaskModalOpen(true);
+  }
+
+  function openEditTask(task) {
+    setEditingTask(task);
+    setTaskModalOpen(true);
+  }
+
+  async function handleTaskStatusChange(taskId, nextStatus) {
+    setActionError("");
+    setBusyTaskId(taskId);
+    try {
+      const res = await updateTaskStatusAction(taskId, nextStatus);
+      if (res?.error) {
+        setActionError(res.error);
+      } else {
+        router.refresh();
+      }
+    } catch {
+      setActionError("Unable to update task status.");
+    } finally {
+      setBusyTaskId(null);
+    }
+  }
+
+  async function handleDeleteTask(taskId) {
+    setActionError("");
+    setBusyTaskId(taskId);
+    try {
+      const res = await deleteTaskAction(taskId);
+      if (res?.error) {
+        setActionError(res.error);
+      } else {
+        router.refresh();
+      }
+    } catch {
+      setActionError("Unable to delete task.");
+    } finally {
+      setBusyTaskId(null);
+    }
+  }
+
   return (
     <div className="space-y-6">
       {/* Back link */}
@@ -281,6 +368,8 @@ export default function ClientProfileView({
                 ? allRequirements.length
                 : tab.id === "quotations"
                 ? quotations.length
+                : tab.id === "tasks"
+                ? tasks.length
                 : null;
 
             return (
@@ -865,6 +954,151 @@ export default function ClientProfileView({
         </div>
       )}
 
+      {/* TAB: TASKS */}
+      {activeTab === "tasks" && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+            <div>
+              <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                Tasks &amp; Follow-ups
+              </h3>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Action items and commitments for {client.name} (IST)
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={openAddTask}
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 cursor-pointer self-start sm:self-auto"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Add Task</span>
+            </button>
+          </div>
+
+          {tasks.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900/60 p-10 text-center space-y-2">
+              <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                No tasks for {client.name} yet
+              </p>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Add a task, follow-up, or commitment linked to this client.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {tasks.map((task) => {
+                const overdue = nowMs > 0 && isTaskOverdue(task, nowMs);
+
+                return (
+                  <div
+                    key={task.id}
+                    className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 space-y-3"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                      <div className="space-y-1.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center rounded-full border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-2.5 py-0.5 text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                            {TASK_TYPE_LABELS[task.type] || "Task"}
+                          </span>
+                          <span
+                            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize ${
+                              TASK_PRIORITY_STYLES[task.priority] ||
+                              TASK_PRIORITY_STYLES.medium
+                            }`}
+                          >
+                            {task.priority}
+                          </span>
+                          {overdue && (
+                            <span className="inline-flex items-center rounded-full border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/50 px-2.5 py-0.5 text-xs font-semibold text-red-700 dark:text-red-300">
+                              Overdue
+                            </span>
+                          )}
+                        </div>
+
+                        <h4
+                          className={`text-base font-semibold ${
+                            task.status === "completed"
+                              ? "line-through text-zinc-400 dark:text-zinc-500"
+                              : "text-zinc-900 dark:text-zinc-100"
+                          }`}
+                        >
+                          {task.title}
+                        </h4>
+
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-500 dark:text-zinc-400">
+                          {task.dueDate && (
+                            <span className="inline-flex items-center gap-1">
+                              <Calendar className="h-3.5 w-3.5" />
+                              Due {formatISTDate(task.dueDate)}
+                            </span>
+                          )}
+                          {task.reminderAt && (
+                            <span className="inline-flex items-center gap-1">
+                              <Bell className="h-3.5 w-3.5" />
+                              Reminder {formatISTDateTime(task.reminderAt)}
+                            </span>
+                          )}
+                          {task.completedAt && (
+                            <span>
+                              Completed {formatISTDateTime(task.completedAt)}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <select
+                          value={task.status}
+                          disabled={busyTaskId === task.id}
+                          onChange={(e) =>
+                            handleTaskStatusChange(task.id, e.target.value)
+                          }
+                          aria-label={`Change status for ${task.title}`}
+                          className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium focus:outline-none cursor-pointer ${
+                            TASK_STATUS_STYLES[task.status] ||
+                            TASK_STATUS_STYLES.pending
+                          }`}
+                        >
+                          <option value="pending">Pending</option>
+                          <option value="in_progress">In Progress</option>
+                          <option value="completed">Completed</option>
+                        </select>
+
+                        <button
+                          type="button"
+                          onClick={() => openEditTask(task)}
+                          disabled={busyTaskId === task.id}
+                          className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                          aria-label={`Edit ${task.title}`}
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteTask(task.id)}
+                          disabled={busyTaskId === task.id}
+                          className="p-1.5 rounded-md text-zinc-500 hover:text-red-600 hover:bg-red-50 dark:text-zinc-400 dark:hover:text-red-400 dark:hover:bg-red-950/40 cursor-pointer"
+                          aria-label={`Delete ${task.title}`}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {task.description && (
+                      <p className="text-sm text-zinc-600 dark:text-zinc-300 whitespace-pre-wrap">
+                        {task.description}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
       {editOpen && (
         <ClientFormModal
           key={client.id}
@@ -901,6 +1135,19 @@ export default function ClientProfileView({
           onClose={() => setQuotationModalOpen(false)}
           clientId={client.id}
           quotation={editingQuotation}
+        />
+      )}
+
+      {taskModalOpen && (
+        <TaskFormModal
+          key={editingTask?.id || "new-client-task"}
+          isOpen={taskModalOpen}
+          onClose={() => setTaskModalOpen(false)}
+          task={editingTask}
+          clients={[
+            { id: client.id, name: client.name, company: client.company },
+          ]}
+          defaultClientId={client.id}
         />
       )}
     </div>

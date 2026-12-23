@@ -73,8 +73,8 @@ export default function DeleteClientDialog({
               <span className="font-medium text-zinc-900 dark:text-zinc-100">
                 {client.name}
               </span>
-              ? This will also permanently delete all interactions and
-              quotations for this client. This action cannot be undone.
+              ? This will also permanently delete all interactions, quotations,
+              and tasks for this client. This action cannot be undone.
             </p>
           </div>
         </div>

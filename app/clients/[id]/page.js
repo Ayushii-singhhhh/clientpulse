@@ -4,6 +4,7 @@ import { requireUserId } from "@/lib/auth";
 import { getClientById } from "@/lib/clients";
 import { listClientInteractions } from "@/lib/services/interactions";
 import { listClientQuotations } from "@/lib/services/quotations";
+import { listTasks } from "@/lib/services/tasks";
 import ClientProfileView from "@/components/clients/ClientProfileView";
 
 function ClientProfileSkeleton() {
@@ -29,9 +30,10 @@ async function ClientProfileContent({ params }) {
     notFound();
   }
 
-  const [interactions, quotations] = await Promise.all([
+  const [interactions, quotations, tasks] = await Promise.all([
     listClientInteractions(userId, id),
     listClientQuotations(userId, id),
+    listTasks(userId, { clientId: id }),
   ]);
 
   return (
@@ -39,6 +41,8 @@ async function ClientProfileContent({ params }) {
       client={client}
       interactions={interactions}
       quotations={quotations}
+      tasks={tasks}
+      initialNowIso={new Date().toISOString()}
     />
   );
 }

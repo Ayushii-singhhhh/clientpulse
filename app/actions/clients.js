@@ -7,6 +7,7 @@ import { getCurrentUserId } from "@/lib/auth";
 import Client from "@/models/Client";
 import Interaction from "@/models/Interaction";
 import Quotation from "@/models/Quotation";
+import Task from "@/models/Task";
 import { clientSchema } from "@/lib/validations/client";
 
 export async function createClientAction(input) {
@@ -97,6 +98,7 @@ export async function deleteClientAction(id) {
     await Promise.all([
       Interaction.deleteMany({ userId, clientId: id }),
       Quotation.deleteMany({ userId, clientId: id }),
+      Task.deleteMany({ userId, clientId: id }),
     ]);
 
     revalidatePath("/clients");

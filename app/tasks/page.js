@@ -1,31 +1,44 @@
 import { Suspense } from "react";
-import { AuthGuard } from "@/components/AuthGuard";
-import PlaceholderPage from "@/components/PlaceholderPage";
+import { requireUserId } from "@/lib/auth";
+import { listTasks, listClientOptions } from "@/lib/services/tasks";
+import TasksView from "@/components/tasks/TasksView";
+
+function TasksSkeleton() {
+  return (
+    <div className="space-y-6 animate-pulse">
+      <div className="flex items-center justify-between">
+        <div className="space-y-2">
+          <div className="h-7 w-40 rounded-md bg-zinc-200 dark:bg-zinc-800" />
+          <div className="h-4 w-64 rounded-md bg-zinc-200 dark:bg-zinc-800" />
+        </div>
+        <div className="h-10 w-28 rounded-lg bg-zinc-200 dark:bg-zinc-800" />
+      </div>
+      <div className="h-28 rounded-xl bg-zinc-200 dark:bg-zinc-800" />
+      <div className="h-64 rounded-xl bg-zinc-200 dark:bg-zinc-800" />
+    </div>
+  );
+}
+
+async function TasksContent() {
+  const userId = await requireUserId();
+  const [tasks, clients] = await Promise.all([
+    listTasks(userId),
+    listClientOptions(userId),
+  ]);
+
+  return (
+    <TasksView
+      tasks={tasks}
+      clients={clients}
+      initialNowIso={new Date().toISOString()}
+    />
+  );
+}
 
 export default function TasksPage() {
   return (
-    <Suspense fallback={null}>
-      <AuthGuard>
-        <PlaceholderPage
-          title="Tasks"
-          description="Organize follow-ups, deadlines, and smart action items linked to clients."
-          moduleLabel="Planned: Module 4"
-          highlights={[
-            {
-              title: "Smart Task List",
-              detail: "Filter by status, priority, due date, or associated client.",
-            },
-            {
-              title: "Voice Capture",
-              detail: "Create tasks hands-free using Web Speech API and Gemini.",
-            },
-            {
-              title: "Follow-up Reminders",
-              detail: "Keep commitments visible so no client slips through the cracks.",
-            },
-          ]}
-        />
-      </AuthGuard>
+    <Suspense fallback={<TasksSkeleton />}>
+      <TasksContent />
     </Suspense>
   );
 }
