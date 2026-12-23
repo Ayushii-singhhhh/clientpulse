@@ -11,7 +11,9 @@ import {
   Menu,
   X,
   Activity,
+  LogOut,
 } from "lucide-react";
+import { logoutAction } from "@/app/actions/auth";
 
 const NAV_ITEMS = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
@@ -20,6 +22,8 @@ const NAV_ITEMS = [
   { href: "/timeline", label: "Timeline", icon: Clock },
 ];
 
+const AUTH_PATHS = new Set(["/login", "/register"]);
+
 function getPageTitle(pathname) {
   const match = NAV_ITEMS.find((item) =>
     item.href === "/" ? pathname === "/" : pathname.startsWith(item.href)
@@ -27,7 +31,14 @@ function getPageTitle(pathname) {
   return match ? match.label : "ClientPulse";
 }
 
-export default function AppShell({ children }) {
+function getInitials(name) {
+  if (!name) return "CP";
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+export default function AppShell({ children, user = null }) {
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
@@ -41,7 +52,12 @@ export default function AppShell({ children }) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
+  if (AUTH_PATHS.has(pathname)) {
+    return <>{children}</>;
+  }
+
   const pageTitle = getPageTitle(pathname);
+  const initials = getInitials(user?.name);
 
   return (
     <div className="min-h-screen flex bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
@@ -122,7 +138,7 @@ export default function AppShell({ children }) {
               Personal CRM
             </p>
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-              Module 0 · App Shell
+              Module 1 · Authentication
             </p>
           </div>
         </div>
@@ -147,19 +163,31 @@ export default function AppShell({ children }) {
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
-            <Link
-              href="/api/health"
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/60 px-3 py-1 text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-zinc-600 transition-colors"
-            >
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-              API Health
-            </Link>
-            <div
-              className="h-8 w-8 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 flex items-center justify-center text-xs font-semibold border border-indigo-200 dark:border-indigo-800"
-              title="Workspace"
-            >
-              CP
-            </div>
+            {user && (
+              <>
+                <div className="flex items-center gap-2.5">
+                  <div
+                    className="h-8 w-8 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 flex items-center justify-center text-xs font-semibold border border-indigo-200 dark:border-indigo-800"
+                    title={user.email || user.name || "User"}
+                  >
+                    {initials}
+                  </div>
+                  <span className="hidden sm:inline text-sm font-medium text-zinc-700 dark:text-zinc-200 max-w-40 truncate">
+                    {user.name}
+                  </span>
+                </div>
+
+                <form action={logoutAction}>
+                  <button
+                    type="submit"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    <span>Logout</span>
+                  </button>
+                </form>
+              </>
+            )}
           </div>
         </header>
 

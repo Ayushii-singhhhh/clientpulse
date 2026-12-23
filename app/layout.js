@@ -1,5 +1,6 @@
+import { Suspense } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
-import AppShell from "@/components/AppShell";
+import AuthenticatedShell from "@/components/AuthenticatedShell";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -25,7 +26,13 @@ export default function RootLayout({ children }) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full font-sans">
-        <AppShell>{children}</AppShell>
+        <Suspense
+          fallback={
+            <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950" />
+          }
+        >
+          <AuthenticatedShell>{children}</AuthenticatedShell>
+        </Suspense>
       </body>
     </html>
   );
