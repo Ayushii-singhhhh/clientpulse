@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -15,24 +15,205 @@ import {
   FileText,
   Clock,
   FolderKanban,
+  Plus,
+  ListChecks,
+  IndianRupee,
+  Mic,
 } from "lucide-react";
 import ClientStatusBadge from "@/components/clients/ClientStatusBadge";
 import ClientFormModal from "@/components/clients/ClientFormModal";
 import DeleteClientDialog from "@/components/clients/DeleteClientDialog";
+import InteractionFormModal from "@/components/clients/InteractionFormModal";
+import QuotationFormModal from "@/components/clients/QuotationFormModal";
+import { deleteInteractionAction } from "@/app/actions/interactions";
+import {
+  deleteQuotationAction,
+  updateQuotationStatusAction,
+} from "@/app/actions/quotations";
+import {
+  formatISTDate,
+  formatISTDateTime,
+  getISTDateKey,
+  formatINR,
+} from "@/lib/dates";
 
-function formatDate(isoString) {
-  if (!isoString) return "—";
-  return new Date(isoString).toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-}
+const TABS = [
+  { id: "overview", label: "Overview" },
+  { id: "history", label: "History" },
+  { id: "requirements", label: "Requirements" },
+  { id: "quotations", label: "Quotations" },
+];
 
-export default function ClientProfileView({ client }) {
+const INTERACTION_TYPE_STYLES = {
+  call: "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-900/60",
+  meeting:
+    "bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-900/60",
+  message:
+    "bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-950/50 dark:text-cyan-300 dark:border-cyan-900/60",
+  note: "bg-zinc-100 text-zinc-700 border-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700",
+  requirement:
+    "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-900/60",
+  update:
+    "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-900/60",
+};
+
+const QUOTATION_STATUS_STYLES = {
+  draft:
+    "bg-zinc-100 text-zinc-700 border-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700",
+  sent: "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-900/60",
+  accepted:
+    "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-900/60",
+  rejected:
+    "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/50 dark:text-red-300 dark:border-red-900/60",
+};
+
+export default function ClientProfileView({
+  client,
+  interactions = [],
+  quotations = [],
+}) {
   const router = useRouter();
+  const [activeTab, setActiveTab] = useState("overview");
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+
+  // History filters & modal state
+  const [typeFilter, setTypeFilter] = useState("");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const [interactionModalOpen, setInteractionModalOpen] = useState(false);
+  const [editingInteraction, setEditingInteraction] = useState(null);
+  const [busyInteractionId, setBusyInteractionId] = useState(null);
+
+  // Quotations modal & action state
+  const [quotationModalOpen, setQuotationModalOpen] = useState(false);
+  const [editingQuotation, setEditingQuotation] = useState(null);
+  const [busyQuotationId, setBusyQuotationId] = useState(null);
+  const [actionError, setActionError] = useState("");
+
+  const lastInteraction = interactions[0] || null;
+  const lastQuotation = quotations[0] || null;
+
+  // Filtered & date-grouped interactions (Asia/Kolkata, newest first)
+  const groupedHistory = useMemo(() => {
+    const filtered = interactions.filter((item) => {
+      if (typeFilter && item.type !== typeFilter) return false;
+      const dateKey = getISTDateKey(item.occurredAt);
+      if (fromDate && dateKey && dateKey < fromDate) return false;
+      if (toDate && dateKey && dateKey > toDate) return false;
+      return true;
+    });
+
+    const groups = [];
+    const byKey = new Map();
+
+    for (const item of filtered) {
+      const key = getISTDateKey(item.occurredAt) || "unknown";
+      if (!byKey.has(key)) {
+        const group = {
+          dateKey: key,
+          label: item.occurredAt ? formatISTDate(item.occurredAt) : "Unknown Date",
+          items: [],
+        };
+        byKey.set(key, group);
+        groups.push(group);
+      }
+      byKey.get(key).items.push(item);
+    }
+
+    return groups;
+  }, [interactions, typeFilter, fromDate, toDate]);
+
+  // All requirements aggregated from interactions (newest first)
+  const allRequirements = useMemo(() => {
+    const list = [];
+    for (const item of interactions) {
+      if (!Array.isArray(item.requirements)) continue;
+      for (const reqText of item.requirements) {
+        if (reqText && reqText.trim()) {
+          list.push({
+            id: `${item.id}-${list.length}`,
+            text: reqText,
+            occurredAt: item.occurredAt,
+            interactionTitle: item.title,
+            interactionType: item.type,
+          });
+        }
+      }
+    }
+    return list;
+  }, [interactions]);
+
+  function openAddInteraction() {
+    setEditingInteraction(null);
+    setInteractionModalOpen(true);
+  }
+
+  function openEditInteraction(item) {
+    setEditingInteraction(item);
+    setInteractionModalOpen(true);
+  }
+
+  async function handleDeleteInteraction(id) {
+    setActionError("");
+    setBusyInteractionId(id);
+    try {
+      const res = await deleteInteractionAction(id);
+      if (res?.error) {
+        setActionError(res.error);
+      } else {
+        router.refresh();
+      }
+    } catch {
+      setActionError("Unable to delete interaction.");
+    } finally {
+      setBusyInteractionId(null);
+    }
+  }
+
+  function openAddQuotation() {
+    setEditingQuotation(null);
+    setQuotationModalOpen(true);
+  }
+
+  function openEditQuotation(q) {
+    setEditingQuotation(q);
+    setQuotationModalOpen(true);
+  }
+
+  async function handleStatusChange(quotationId, nextStatus) {
+    setActionError("");
+    setBusyQuotationId(quotationId);
+    try {
+      const res = await updateQuotationStatusAction(quotationId, nextStatus);
+      if (res?.error) {
+        setActionError(res.error);
+      } else {
+        router.refresh();
+      }
+    } catch {
+      setActionError("Unable to update quotation status.");
+    } finally {
+      setBusyQuotationId(null);
+    }
+  }
+
+  async function handleDeleteQuotation(id) {
+    setActionError("");
+    setBusyQuotationId(id);
+    try {
+      const res = await deleteQuotationAction(id);
+      if (res?.error) {
+        setActionError(res.error);
+      } else {
+        router.refresh();
+      }
+    } catch {
+      setActionError("Unable to delete quotation.");
+    } finally {
+      setBusyQuotationId(null);
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -64,8 +245,8 @@ export default function ClientProfileView({ client }) {
               </p>
             )}
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Added {formatDate(client.createdAt)} · Updated{" "}
-              {formatDate(client.updatedAt)}
+              Added {formatISTDate(client.createdAt)} · Updated{" "}
+              {formatISTDate(client.updatedAt)} (IST)
             </p>
           </div>
 
@@ -88,121 +269,601 @@ export default function ClientProfileView({ client }) {
             </button>
           </div>
         </div>
-      </div>
 
-      {/* Details Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-6">
-          {/* Contact & Project Info */}
-          <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 space-y-4">
-            <h3 className="text-sm font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-              Client Details
-            </h3>
+        {/* Tabs */}
+        <div className="mt-6 flex flex-wrap gap-1 border-t border-zinc-200 dark:border-zinc-800 pt-4">
+          {TABS.map((tab) => {
+            const isActive = activeTab === tab.id;
+            const count =
+              tab.id === "history"
+                ? interactions.length
+                : tab.id === "requirements"
+                ? allRequirements.length
+                : tab.id === "quotations"
+                ? quotations.length
+                : null;
 
-            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-              <div className="space-y-1">
-                <dt className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                  <Mail className="h-3.5 w-3.5" />
-                  Email
-                </dt>
-                <dd className="text-zinc-900 dark:text-zinc-100 break-all">
-                  {client.email || "—"}
-                </dd>
-              </div>
-
-              <div className="space-y-1">
-                <dt className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                  <Phone className="h-3.5 w-3.5" />
-                  Phone
-                </dt>
-                <dd className="text-zinc-900 dark:text-zinc-100">
-                  {client.phone || "—"}
-                </dd>
-              </div>
-
-              <div className="space-y-1 sm:col-span-2">
-                <dt className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                  <MapPin className="h-3.5 w-3.5" />
-                  Address
-                </dt>
-                <dd className="text-zinc-900 dark:text-zinc-100">
-                  {client.address || "—"}
-                </dd>
-              </div>
-
-              <div className="space-y-1 sm:col-span-2">
-                <dt className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                  <FolderKanban className="h-3.5 w-3.5" />
-                  Project Status
-                </dt>
-                <dd className="text-zinc-900 dark:text-zinc-100">
-                  {client.projectStatus || "—"}
-                </dd>
-              </div>
-            </dl>
-          </div>
-
-          {/* Notes */}
-          <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 space-y-3">
-            <h3 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-              <FileText className="h-4 w-4" />
-              Notes
-            </h3>
-            <p className="text-sm text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap">
-              {client.notes || "No notes recorded yet."}
-            </p>
-          </div>
-        </div>
-
-        {/* Aliases */}
-        <div className="space-y-6">
-          <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 space-y-3">
-            <h3 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-              <Tag className="h-4 w-4" />
-              Aliases
-            </h3>
-            {client.aliases.length > 0 ? (
-              <div className="flex flex-wrap gap-2">
-                {client.aliases.map((alias) => (
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setActionError("");
+                  setActiveTab(tab.id);
+                }}
+                className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors cursor-pointer ${
+                  isActive
+                    ? "bg-indigo-600 text-white"
+                    : "text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800"
+                }`}
+              >
+                <span>{tab.label}</span>
+                {count !== null && (
                   <span
-                    key={alias}
-                    className="inline-flex items-center rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-700 dark:text-zinc-200"
+                    className={`rounded-full px-1.5 py-0.5 text-[11px] leading-none ${
+                      isActive
+                        ? "bg-indigo-500 text-white"
+                        : "bg-zinc-200 text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200"
+                    }`}
                   >
-                    {alias}
+                    {count}
                   </span>
-                ))}
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {actionError && (
+        <div
+          role="alert"
+          className="rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-sm text-red-700 dark:text-red-300"
+        >
+          {actionError}
+        </div>
+      )}
+
+      {/* TAB: OVERVIEW */}
+      {activeTab === "overview" && (
+        <div className="space-y-6">
+          {/* Last Interaction & Last Quotation */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                  <Clock className="h-4 w-4" />
+                  Last Interaction
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("history")}
+                  className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                >
+                  View History
+                </button>
               </div>
-            ) : (
-              <p className="text-sm text-zinc-500 dark:text-zinc-400">
-                No aliases added.
-              </p>
-            )}
+
+              {lastInteraction ? (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize ${
+                        INTERACTION_TYPE_STYLES[lastInteraction.type] ||
+                        INTERACTION_TYPE_STYLES.note
+                      }`}
+                    >
+                      {lastInteraction.type}
+                    </span>
+                    <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                      {formatISTDateTime(lastInteraction.occurredAt)}
+                    </span>
+                  </div>
+                  <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                    {lastInteraction.title}
+                  </p>
+                  {lastInteraction.details && (
+                    <p className="text-sm text-zinc-600 dark:text-zinc-300 line-clamp-2">
+                      {lastInteraction.details}
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div className="pt-1 space-y-2">
+                  <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                    No interactions logged yet.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={openAddInteraction}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Log first interaction
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                  <IndianRupee className="h-4 w-4" />
+                  Last Quotation
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("quotations")}
+                  className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                >
+                  View Quotations
+                </button>
+              </div>
+
+              {lastQuotation ? (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+                      {formatINR(lastQuotation.amount)}
+                    </span>
+                    <span
+                      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize ${
+                        QUOTATION_STATUS_STYLES[lastQuotation.status] ||
+                        QUOTATION_STATUS_STYLES.draft
+                      }`}
+                    >
+                      {lastQuotation.status}
+                    </span>
+                  </div>
+                  <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                    {lastQuotation.title}
+                  </p>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    {lastQuotation.sentAt
+                      ? `Sent ${formatISTDate(lastQuotation.sentAt)}`
+                      : `Created ${formatISTDate(lastQuotation.createdAt)}`}
+                  </p>
+                </div>
+              ) : (
+                <div className="pt-1 space-y-2">
+                  <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                    No quotations created yet.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={openAddQuotation}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add first quotation
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Client Details Grid */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="lg:col-span-2 space-y-6">
+              <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 space-y-4">
+                <h3 className="text-sm font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                  Client Details
+                </h3>
+
+                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                  <div className="space-y-1">
+                    <dt className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                      <Mail className="h-3.5 w-3.5" />
+                      Email
+                    </dt>
+                    <dd className="text-zinc-900 dark:text-zinc-100 break-all">
+                      {client.email || "—"}
+                    </dd>
+                  </div>
+
+                  <div className="space-y-1">
+                    <dt className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                      <Phone className="h-3.5 w-3.5" />
+                      Phone
+                    </dt>
+                    <dd className="text-zinc-900 dark:text-zinc-100">
+                      {client.phone || "—"}
+                    </dd>
+                  </div>
+
+                  <div className="space-y-1 sm:col-span-2">
+                    <dt className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                      <MapPin className="h-3.5 w-3.5" />
+                      Address
+                    </dt>
+                    <dd className="text-zinc-900 dark:text-zinc-100">
+                      {client.address || "—"}
+                    </dd>
+                  </div>
+
+                  <div className="space-y-1 sm:col-span-2">
+                    <dt className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                      <FolderKanban className="h-3.5 w-3.5" />
+                      Project Status
+                    </dt>
+                    <dd className="text-zinc-900 dark:text-zinc-100">
+                      {client.projectStatus || "—"}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+
+              <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 space-y-3">
+                <h3 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                  <FileText className="h-4 w-4" />
+                  Notes
+                </h3>
+                <p className="text-sm text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap">
+                  {client.notes || "No notes recorded yet."}
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-6">
+              <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 space-y-3">
+                <h3 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                  <Tag className="h-4 w-4" />
+                  Aliases
+                </h3>
+                {client.aliases.length > 0 ? (
+                  <div className="flex flex-wrap gap-2">
+                    {client.aliases.map((alias) => (
+                      <span
+                        key={alias}
+                        className="inline-flex items-center rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-700 dark:text-zinc-200"
+                      >
+                        {alias}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                    No aliases added.
+                  </p>
+                )}
+              </div>
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
-      {/* Empty History Section (Module 3 will populate this) */}
-      <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-            <Clock className="h-4 w-4" />
-            History
-          </h3>
-          <span className="rounded-full bg-zinc-100 dark:bg-zinc-800 px-2.5 py-0.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-            Module 3
-          </span>
-        </div>
+      {/* TAB: HISTORY */}
+      {activeTab === "history" && (
+        <div className="space-y-6">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <select
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value)}
+                aria-label="Filter by interaction type"
+                className="rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 focus:border-indigo-500 focus:outline-none"
+              >
+                <option value="">All types</option>
+                <option value="call">Call</option>
+                <option value="meeting">Meeting</option>
+                <option value="message">Message</option>
+                <option value="note">Note</option>
+                <option value="requirement">Requirement</option>
+                <option value="update">Update</option>
+              </select>
 
-        <div className="rounded-lg border border-dashed border-zinc-300 dark:border-zinc-700 p-8 text-center">
-          <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-            No history yet
-          </p>
-          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-            Interactions and quotations for {client.name} will appear here once
-            Module 3 is built.
-          </p>
+              <div className="flex items-center gap-2 text-sm">
+                <input
+                  type="date"
+                  value={fromDate}
+                  onChange={(e) => setFromDate(e.target.value)}
+                  aria-label="From date (IST)"
+                  className="rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 focus:border-indigo-500 focus:outline-none"
+                />
+                <span className="text-zinc-400">to</span>
+                <input
+                  type="date"
+                  value={toDate}
+                  onChange={(e) => setToDate(e.target.value)}
+                  aria-label="To date (IST)"
+                  className="rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
+
+              {(typeFilter || fromDate || toDate) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTypeFilter("");
+                    setFromDate("");
+                    setToDate("");
+                  }}
+                  className="text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 underline cursor-pointer"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={openAddInteraction}
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 cursor-pointer self-start lg:self-auto"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Add Interaction</span>
+            </button>
+          </div>
+
+          {groupedHistory.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900/60 p-10 text-center space-y-2">
+              <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                {interactions.length === 0
+                  ? "No interactions recorded yet"
+                  : "No interactions match your filters"}
+              </p>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Log calls, meetings, messages, notes, or requirements for{" "}
+                {client.name}.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-6">
+              {groupedHistory.map((group) => (
+                <div key={group.dateKey} className="space-y-3">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 px-1">
+                    {group.label} (IST)
+                  </h4>
+
+                  <div className="space-y-3">
+                    {group.items.map((item) => (
+                      <div
+                        key={item.id}
+                        className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 space-y-3"
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize ${
+                                  INTERACTION_TYPE_STYLES[item.type] ||
+                                  INTERACTION_TYPE_STYLES.note
+                                }`}
+                              >
+                                {item.type}
+                              </span>
+                              {item.source === "voice" && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 dark:bg-indigo-950/50 px-2 py-0.5 text-[11px] font-medium text-indigo-700 dark:text-indigo-300">
+                                  <Mic className="h-3 w-3" />
+                                  Voice
+                                </span>
+                              )}
+                              <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                                {formatISTDateTime(item.occurredAt)}
+                              </span>
+                            </div>
+                            <h5 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                              {item.title}
+                            </h5>
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => openEditInteraction(item)}
+                              disabled={busyInteractionId === item.id}
+                              className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                              aria-label={`Edit ${item.title}`}
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteInteraction(item.id)}
+                              disabled={busyInteractionId === item.id}
+                              className="p-1.5 rounded-md text-zinc-500 hover:text-red-600 hover:bg-red-50 dark:text-zinc-400 dark:hover:text-red-400 dark:hover:bg-red-950/40 cursor-pointer"
+                              aria-label={`Delete ${item.title}`}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {item.details && (
+                          <p className="text-sm text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap">
+                            {item.details}
+                          </p>
+                        )}
+
+                        {item.requirements?.length > 0 && (
+                          <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800">
+                            <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">
+                              Requirements discussed:
+                            </p>
+                            <ul className="list-disc list-inside space-y-1 text-sm text-zinc-700 dark:text-zinc-300">
+                              {item.requirements.map((req, idx) => (
+                                <li key={`${item.id}-req-${idx}`}>{req}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
-      </div>
+      )}
+
+      {/* TAB: REQUIREMENTS */}
+      {activeTab === "requirements" && (
+        <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <h3 className="flex items-center gap-2 text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                <ListChecks className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
+                Client Requirements
+              </h3>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                All requirements captured across {client.name}&apos;s
+                interactions, with the date each was discussed (IST).
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={openAddInteraction}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-700 cursor-pointer self-start sm:self-auto"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Log Interaction
+            </button>
+          </div>
+
+          {allRequirements.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-zinc-300 dark:border-zinc-700 p-8 text-center">
+              <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                No requirements recorded yet
+              </p>
+              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                Add requirements when logging an interaction in the History tab.
+              </p>
+            </div>
+          ) : (
+            <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+              {allRequirements.map((req) => (
+                <li
+                  key={req.id}
+                  className="py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
+                >
+                  <div className="space-y-0.5">
+                    <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                      {req.text}
+                    </p>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                      From{" "}
+                      <span className="capitalize">{req.interactionType}</span>
+                      : {req.interactionTitle}
+                    </p>
+                  </div>
+                  <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 shrink-0">
+                    {formatISTDate(req.occurredAt)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {/* TAB: QUOTATIONS */}
+      {activeTab === "quotations" && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+            <div>
+              <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                Quotations
+              </h3>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Track proposals and amounts in INR (₹)
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={openAddQuotation}
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 cursor-pointer self-start sm:self-auto"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Add Quotation</span>
+            </button>
+          </div>
+
+          {quotations.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900/60 p-10 text-center space-y-2">
+              <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                No quotations yet
+              </p>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Create a quotation to track pricing and approval status for{" "}
+                {client.name}.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {quotations.map((q) => (
+                <div
+                  key={q.id}
+                  className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 space-y-3"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <h4 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                          {q.title}
+                        </h4>
+                        <span className="text-base font-bold text-indigo-600 dark:text-indigo-400">
+                          {formatINR(q.amount)}
+                        </span>
+                      </div>
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                        {q.sentAt
+                          ? `Sent ${formatISTDateTime(q.sentAt)}`
+                          : `Created ${formatISTDateTime(q.createdAt)}`}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <select
+                        value={q.status}
+                        disabled={busyQuotationId === q.id}
+                        onChange={(e) =>
+                          handleStatusChange(q.id, e.target.value)
+                        }
+                        aria-label={`Change status for ${q.title}`}
+                        className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium capitalize focus:outline-none cursor-pointer ${
+                          QUOTATION_STATUS_STYLES[q.status] ||
+                          QUOTATION_STATUS_STYLES.draft
+                        }`}
+                      >
+                        <option value="draft">Draft</option>
+                        <option value="sent">Sent</option>
+                        <option value="accepted">Accepted</option>
+                        <option value="rejected">Rejected</option>
+                      </select>
+
+                      <button
+                        type="button"
+                        onClick={() => openEditQuotation(q)}
+                        disabled={busyQuotationId === q.id}
+                        className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                        aria-label={`Edit ${q.title}`}
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteQuotation(q.id)}
+                        disabled={busyQuotationId === q.id}
+                        className="p-1.5 rounded-md text-zinc-500 hover:text-red-600 hover:bg-red-50 dark:text-zinc-400 dark:hover:text-red-400 dark:hover:bg-red-950/40 cursor-pointer"
+                        aria-label={`Delete ${q.title}`}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {q.notes && (
+                    <p className="text-sm text-zinc-600 dark:text-zinc-300 whitespace-pre-wrap">
+                      {q.notes}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {editOpen && (
         <ClientFormModal
@@ -222,6 +883,26 @@ export default function ClientProfileView({ client }) {
           router.refresh();
         }}
       />
+
+      {interactionModalOpen && (
+        <InteractionFormModal
+          key={editingInteraction?.id || "new-interaction"}
+          isOpen={interactionModalOpen}
+          onClose={() => setInteractionModalOpen(false)}
+          clientId={client.id}
+          interaction={editingInteraction}
+        />
+      )}
+
+      {quotationModalOpen && (
+        <QuotationFormModal
+          key={editingQuotation?.id || "new-quotation"}
+          isOpen={quotationModalOpen}
+          onClose={() => setQuotationModalOpen(false)}
+          clientId={client.id}
+          quotation={editingQuotation}
+        />
+      )}
     </div>
   );
 }

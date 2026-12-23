@@ -1,31 +1,46 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import { requireUserId } from "@/lib/auth";
 import { getClientById } from "@/lib/clients";
+import { listClientInteractions } from "@/lib/services/interactions";
+import { listClientQuotations } from "@/lib/services/quotations";
 import ClientProfileView from "@/components/clients/ClientProfileView";
 
 function ClientProfileSkeleton() {
   return (
     <div className="space-y-6 animate-pulse">
       <div className="h-5 w-32 rounded-md bg-zinc-200 dark:bg-zinc-800" />
-      <div className="h-32 rounded-xl bg-zinc-200 dark:bg-zinc-800" />
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 h-56 rounded-xl bg-zinc-200 dark:bg-zinc-800" />
-        <div className="h-56 rounded-xl bg-zinc-200 dark:bg-zinc-800" />
+      <div className="h-40 rounded-xl bg-zinc-200 dark:bg-zinc-800" />
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="h-36 rounded-xl bg-zinc-200 dark:bg-zinc-800" />
+        <div className="h-36 rounded-xl bg-zinc-200 dark:bg-zinc-800" />
       </div>
-      <div className="h-44 rounded-xl bg-zinc-200 dark:bg-zinc-800" />
+      <div className="h-56 rounded-xl bg-zinc-200 dark:bg-zinc-800" />
     </div>
   );
 }
 
 async function ClientProfileContent({ params }) {
   const { id } = await params;
+  const userId = await requireUserId();
   const client = await getClientById(id);
 
   if (!client) {
     notFound();
   }
 
-  return <ClientProfileView client={client} />;
+  const [interactions, quotations] = await Promise.all([
+    listClientInteractions(userId, id),
+    listClientQuotations(userId, id),
+  ]);
+
+  return (
+    <ClientProfileView
+      client={client}
+      interactions={interactions}
+      quotations={quotations}
+    />
+  );
 }
 
 export default function ClientProfilePage({ params }) {

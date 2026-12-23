@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import connectDB from "@/lib/db";
 import { getCurrentUserId } from "@/lib/auth";
 import Client from "@/models/Client";
+import Interaction from "@/models/Interaction";
+import Quotation from "@/models/Quotation";
 import { clientSchema } from "@/lib/validations/client";
 
 export async function createClientAction(input) {
@@ -91,6 +93,11 @@ export async function deleteClientAction(id) {
     if (!deleted) {
       return { error: "Client not found" };
     }
+
+    await Promise.all([
+      Interaction.deleteMany({ userId, clientId: id }),
+      Quotation.deleteMany({ userId, clientId: id }),
+    ]);
 
     revalidatePath("/clients");
     return { success: true };
