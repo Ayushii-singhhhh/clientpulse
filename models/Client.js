@@ -53,6 +53,19 @@ const ClientSchema = new mongoose.Schema(
       trim: true,
       default: "",
     },
+    aiSummary: {
+      generatedAt: { type: Date, default: null },
+      dataFingerprint: { type: String, default: "" },
+      content: {
+        previousDiscussions: { type: [String], default: [] },
+        requirements: { type: [String], default: [] },
+        lastQuotation: { type: String, default: "Not available" },
+        pendingCommitments: { type: [String], default: [] },
+        previousMeetings: { type: [String], default: [] },
+        projectStatus: { type: String, default: "Not available" },
+        nextRecommendedAction: { type: String, default: "Not available" },
+      },
+    },
   },
   {
     timestamps: true,
@@ -60,6 +73,14 @@ const ClientSchema = new mongoose.Schema(
 );
 
 ClientSchema.index({ userId: 1, createdAt: -1 });
+
+// Recompile model in dev if hot reload cached an older schema without aiSummary
+if (
+  mongoose.models.Client &&
+  !mongoose.models.Client.schema.path("aiSummary.generatedAt")
+) {
+  mongoose.deleteModel("Client");
+}
 
 const Client = mongoose.models.Client || mongoose.model("Client", ClientSchema);
 

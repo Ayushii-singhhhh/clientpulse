@@ -5,6 +5,7 @@ import { getClientById } from "@/lib/clients";
 import { listClientInteractions } from "@/lib/services/interactions";
 import { listClientQuotations } from "@/lib/services/quotations";
 import { listTasks } from "@/lib/services/tasks";
+import { computeClientMemoryFingerprint } from "@/lib/services/client-memory";
 import ClientProfileView from "@/components/clients/ClientProfileView";
 
 function ClientProfileSkeleton() {
@@ -36,6 +37,18 @@ async function ClientProfileContent({ params, searchParams }) {
     listTasks(userId, { clientId: id }),
   ]);
 
+  const currentFingerprint = computeClientMemoryFingerprint({
+    client,
+    interactions,
+    quotations,
+    tasks,
+  });
+
+  const isAiSummaryOutdated = Boolean(
+    client.aiSummary &&
+      client.aiSummary.dataFingerprint !== currentFingerprint
+  );
+
   const initialTab =
     typeof resolvedSearch?.tab === "string" ? resolvedSearch.tab : "overview";
 
@@ -48,6 +61,7 @@ async function ClientProfileContent({ params, searchParams }) {
       tasks={tasks}
       initialNowIso={new Date().toISOString()}
       initialTab={initialTab}
+      isAiSummaryOutdated={isAiSummaryOutdated}
     />
   );
 }
