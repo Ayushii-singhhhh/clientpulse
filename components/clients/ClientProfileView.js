@@ -98,15 +98,26 @@ const QUOTATION_STATUS_STYLES = {
     "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/50 dark:text-red-300 dark:border-red-900/60",
 };
 
+const VALID_PROFILE_TABS = new Set([
+  "overview",
+  "history",
+  "requirements",
+  "quotations",
+  "tasks",
+]);
+
 export default function ClientProfileView({
   client,
   interactions = [],
   quotations = [],
   tasks = [],
   initialNowIso = "",
+  initialTab = "overview",
 }) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState("overview");
+  const [activeTab, setActiveTab] = useState(
+    VALID_PROFILE_TABS.has(initialTab) ? initialTab : "overview"
+  );
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
 
@@ -136,6 +147,22 @@ export default function ClientProfileView({
 
   const lastInteraction = interactions[0] || null;
   const lastQuotation = quotations[0] || null;
+
+  const openCommitments = useMemo(
+    () =>
+      tasks.filter(
+        (t) => t.status !== "completed" && t.type === "commitment"
+      ),
+    [tasks]
+  );
+
+  const pendingFollowUps = useMemo(
+    () =>
+      tasks.filter(
+        (t) => t.status !== "completed" && t.type === "follow_up"
+      ),
+    [tasks]
+  );
 
   // Filtered & date-grouped interactions (Asia/Kolkata, newest first)
   const groupedHistory = useMemo(() => {
@@ -416,6 +443,91 @@ export default function ClientProfileView({
       {/* TAB: OVERVIEW */}
       {activeTab === "overview" && (
         <div className="space-y-6">
+          {/* Current Status Card */}
+          <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                Current Status
+              </h3>
+              <button
+                type="button"
+                onClick={() => setActiveTab("tasks")}
+                className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+              >
+                View Tasks
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 text-sm">
+              <div className="rounded-lg border border-zinc-100 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/40 p-3.5 space-y-1">
+                <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                  Project Status
+                </p>
+                <p className="font-medium text-zinc-900 dark:text-zinc-100">
+                  {client.projectStatus || "Not set"}
+                </p>
+              </div>
+
+              <div className="rounded-lg border border-zinc-100 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/40 p-3.5 space-y-1">
+                <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                  Last Interaction
+                </p>
+                <p className="font-medium text-zinc-900 dark:text-zinc-100 truncate">
+                  {lastInteraction ? lastInteraction.title : "None"}
+                </p>
+                {lastInteraction && (
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    {formatISTDate(lastInteraction.occurredAt)}
+                  </p>
+                )}
+              </div>
+
+              <div className="rounded-lg border border-zinc-100 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/40 p-3.5 space-y-1">
+                <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                  Last Quotation
+                </p>
+                <p className="font-medium text-zinc-900 dark:text-zinc-100 truncate">
+                  {lastQuotation
+                    ? `${formatINR(lastQuotation.amount)} (${lastQuotation.status})`
+                    : "None"}
+                </p>
+                {lastQuotation && (
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
+                    {lastQuotation.title}
+                  </p>
+                )}
+              </div>
+
+              <div className="rounded-lg border border-zinc-100 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/40 p-3.5 space-y-1">
+                <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                  Open Commitments
+                </p>
+                <p className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+                  {openCommitments.length}
+                </p>
+                {openCommitments[0] && (
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
+                    Next: {openCommitments[0].title}
+                  </p>
+                )}
+              </div>
+
+              <div className="rounded-lg border border-zinc-100 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/40 p-3.5 space-y-1">
+                <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                  Pending Follow-ups
+                </p>
+                <p className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+                  {pendingFollowUps.length}
+                </p>
+                {pendingFollowUps[0] && (
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
+                    Next: {pendingFollowUps[0].title}
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+
           {/* Last Interaction & Last Quotation */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 space-y-3">

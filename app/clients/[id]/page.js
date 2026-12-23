@@ -21,8 +21,8 @@ function ClientProfileSkeleton() {
   );
 }
 
-async function ClientProfileContent({ params }) {
-  const { id } = await params;
+async function ClientProfileContent({ params, searchParams }) {
+  const [{ id }, resolvedSearch] = await Promise.all([params, searchParams]);
   const userId = await requireUserId();
   const client = await getClientById(id);
 
@@ -36,21 +36,26 @@ async function ClientProfileContent({ params }) {
     listTasks(userId, { clientId: id }),
   ]);
 
+  const initialTab =
+    typeof resolvedSearch?.tab === "string" ? resolvedSearch.tab : "overview";
+
   return (
     <ClientProfileView
+      key={`${client.id}-${initialTab}`}
       client={client}
       interactions={interactions}
       quotations={quotations}
       tasks={tasks}
       initialNowIso={new Date().toISOString()}
+      initialTab={initialTab}
     />
   );
 }
 
-export default function ClientProfilePage({ params }) {
+export default function ClientProfilePage({ params, searchParams }) {
   return (
     <Suspense fallback={<ClientProfileSkeleton />}>
-      <ClientProfileContent params={params} />
+      <ClientProfileContent params={params} searchParams={searchParams} />
     </Suspense>
   );
 }

@@ -14,6 +14,7 @@ import {
   LogOut,
 } from "lucide-react";
 import { logoutAction } from "@/app/actions/auth";
+import GlobalSearch from "@/components/GlobalSearch";
 
 const NAV_ITEMS = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
@@ -165,6 +166,8 @@ export default function AppShell({ children, user = null }) {
           <div className="flex items-center gap-3 shrink-0">
             {user && (
               <>
+                <GlobalSearch />
+
                 <div className="flex items-center gap-2.5">
                   <div
                     className="h-8 w-8 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 flex items-center justify-center text-xs font-semibold border border-indigo-200 dark:border-indigo-800"
