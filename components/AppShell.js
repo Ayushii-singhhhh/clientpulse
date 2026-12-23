@@ -12,9 +12,11 @@ import {
   X,
   Activity,
   LogOut,
+  Mic,
 } from "lucide-react";
 import { logoutAction } from "@/app/actions/auth";
 import GlobalSearch from "@/components/GlobalSearch";
+import VoicePanel from "@/components/VoicePanel";
 
 const NAV_ITEMS = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
@@ -42,6 +44,7 @@ function getInitials(name) {
 export default function AppShell({ children, user = null }) {
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [voiceOpen, setVoiceOpen] = useState(false);
 
   useEffect(() => {
     function handleKeyDown(event) {
@@ -168,6 +171,17 @@ export default function AppShell({ children, user = null }) {
               <>
                 <GlobalSearch />
 
+                <button
+                  type="button"
+                  onClick={() => setVoiceOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-2.5 sm:px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 transition-colors cursor-pointer"
+                  aria-label="Open voice command"
+                  title="Voice command"
+                >
+                  <Mic className="h-3.5 w-3.5" />
+                  <span className="hidden md:inline">Voice</span>
+                </button>
+
                 <div className="flex items-center gap-2.5">
                   <div
                     className="h-8 w-8 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 flex items-center justify-center text-xs font-semibold border border-indigo-200 dark:border-indigo-800"
@@ -199,6 +213,10 @@ export default function AppShell({ children, user = null }) {
           <div className="max-w-7xl mx-auto">{children}</div>
         </main>
       </div>
+
+      {user && (
+        <VoicePanel isOpen={voiceOpen} onClose={() => setVoiceOpen(false)} />
+      )}
     </div>
   );
 }
