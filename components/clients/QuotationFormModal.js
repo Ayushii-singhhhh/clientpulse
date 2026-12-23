@@ -7,16 +7,14 @@ import {
   createQuotationAction,
   updateQuotationAction,
 } from "@/app/actions/quotations";
-import { toISTDateTimeLocalInput } from "@/lib/dates";
+import { getISTDateKey } from "@/lib/dates";
 
 function getInitialValues(quotation) {
   return {
     title: quotation?.title || "",
     amount: quotation?.amount ?? "",
     status: quotation?.status || "draft",
-    sentAt: quotation?.sentAt
-      ? toISTDateTimeLocalInput(quotation.sentAt)
-      : "",
+    sentAt: quotation?.sentAt ? getISTDateKey(quotation.sentAt) : "",
     notes: quotation?.notes || "",
   };
 }
@@ -185,11 +183,11 @@ export default function QuotationFormModal({
               htmlFor="quotation-sent-at"
               className="block text-sm font-medium text-zinc-700 dark:text-zinc-300"
             >
-              Sent Date &amp; Time (IST, optional)
+              Sent Date (IST, optional)
             </label>
             <input
               id="quotation-sent-at"
-              type="datetime-local"
+              type="date"
               value={form.sentAt}
               onChange={(e) => updateField("sentAt", e.target.value)}
               className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
