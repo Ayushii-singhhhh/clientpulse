@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { Activity, Loader2 } from "lucide-react";
+import AuthBackground from "@/components/AuthBackground";
 
 export default function RegisterForm() {
   const router = useRouter();
@@ -54,21 +55,21 @@ export default function RegisterForm() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-zinc-950 px-4 py-12">
-      <div className="w-full max-w-md space-y-6">
+    <AuthBackground>
+      <div className="w-full space-y-6">
         <div className="flex flex-col items-center text-center">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs">
             <Activity className="h-5 w-5" />
           </div>
-          <h1 className="mt-4 text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
+          <h1 className="mt-4 text-2xl font-semibold tracking-tight text-white">
             Create your account
           </h1>
-          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+          <p className="mt-1 text-sm text-slate-300">
             Get started with ClientPulse in seconds
           </p>
         </div>
 
-        <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 sm:p-8 shadow-xs">
+        <div className="pointer-events-auto rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-sm p-6 sm:p-8 shadow-lg">
           <form onSubmit={handleSubmit} className="space-y-4">
             {error && (
               <div
@@ -162,6 +163,6 @@ export default function RegisterForm() {
           </p>
         </div>
       </div>
-    </div>
+    </AuthBackground>
   );
 }
