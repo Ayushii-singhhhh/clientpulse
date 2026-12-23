@@ -142,7 +142,7 @@ export default function AppShell({ children, user = null }) {
               Personal CRM
             </p>
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-              Module 1 · Authentication
+              Workspace · IST
             </p>
           </div>
         </div>
@@ -161,7 +161,7 @@ export default function AppShell({ children, user = null }) {
             >
               <Menu className="h-5 w-5" />
             </button>
-            <h1 className="text-base sm:text-lg font-semibold tracking-tight truncate">
+            <h1 className="hidden sm:block text-base sm:text-lg font-semibold tracking-tight truncate">
               {pageTitle}
             </h1>
           </div>
@@ -197,10 +197,12 @@ export default function AppShell({ children, user = null }) {
                 <form action={logoutAction}>
                   <button
                     type="submit"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
+                    aria-label="Logout"
+                    title="Logout"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-2.5 sm:px-3 py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
                   >
                     <LogOut className="h-3.5 w-3.5" />
-                    <span>Logout</span>
+                    <span className="hidden sm:inline">Logout</span>
                   </button>
                 </form>
               </>

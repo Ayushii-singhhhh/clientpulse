@@ -81,6 +81,7 @@ export default function TasksView({
   const [editingTask, setEditingTask] = useState(null);
   const [busyTaskId, setBusyTaskId] = useState(null);
   const [actionError, setActionError] = useState("");
+  const [actionSuccess, setActionSuccess] = useState("");
 
   function updateFilters({
     tab = activeTab,
@@ -162,12 +163,14 @@ export default function TasksView({
 
   async function handleStatusChange(taskId, nextStatus) {
     setActionError("");
+    setActionSuccess("");
     setBusyTaskId(taskId);
     try {
       const res = await updateTaskStatusAction(taskId, nextStatus);
       if (res?.error) {
         setActionError(res.error);
       } else {
+        setActionSuccess("Task status updated.");
         router.refresh();
       }
     } catch {
@@ -179,12 +182,14 @@ export default function TasksView({
 
   async function handleDelete(taskId) {
     setActionError("");
+    setActionSuccess("");
     setBusyTaskId(taskId);
     try {
       const res = await deleteTaskAction(taskId);
       if (res?.error) {
         setActionError(res.error);
       } else {
+        setActionSuccess("Task deleted.");
         router.refresh();
       }
     } catch {
@@ -340,6 +345,15 @@ export default function TasksView({
           )}
         </div>
       </div>
+
+      {actionSuccess && (
+        <div
+          role="status"
+          className="rounded-lg border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-2.5 text-sm text-emerald-700 dark:text-emerald-300"
+        >
+          {actionSuccess}
+        </div>
+      )}
 
       {actionError && (
         <div

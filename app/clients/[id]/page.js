@@ -8,6 +8,8 @@ import { listTasks } from "@/lib/services/tasks";
 import { computeClientMemoryFingerprint } from "@/lib/services/client-memory";
 import ClientProfileView from "@/components/clients/ClientProfileView";
 
+export const maxDuration = 60;
+
 function ClientProfileSkeleton() {
   return (
     <div className="space-y-6 animate-pulse">

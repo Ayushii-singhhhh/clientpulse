@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { Activity, Loader2 } from "lucide-react";
 
-export default function LoginForm() {
+export default function LoginForm({ allowRegistration = false }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -115,15 +115,17 @@ export default function LoginForm() {
             </button>
           </form>
 
-          <p className="mt-6 text-center text-sm text-zinc-500 dark:text-zinc-400">
-            Don&apos;t have an account?{" "}
-            <Link
-              href="/register"
-              className="font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400"
-            >
-              Create one
-            </Link>
-          </p>
+          {allowRegistration && (
+            <p className="mt-6 text-center text-sm text-zinc-500 dark:text-zinc-400">
+              Don&apos;t have an account?{" "}
+              <Link
+                href="/register"
+                className="font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400"
+              >
+                Create one
+              </Link>
+            </p>
+          )}
         </div>
       </div>
     </div>

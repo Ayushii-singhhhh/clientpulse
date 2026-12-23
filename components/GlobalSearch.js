@@ -95,7 +95,7 @@ export default function GlobalSearch() {
   }
 
   return (
-    <div ref={containerRef} className="relative w-44 sm:w-64 md:w-80">
+    <div ref={containerRef} className="relative w-36 sm:w-56 md:w-72">
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
         <input
@@ -129,7 +129,7 @@ export default function GlobalSearch() {
       </div>
 
       {open && hasMinChars && (
-        <div className="absolute right-0 sm:left-0 sm:right-auto mt-2 w-80 sm:w-96 max-h-[70vh] overflow-y-auto rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-lg z-50 p-2 space-y-2">
+        <div className="absolute right-0 sm:left-0 sm:right-auto mt-2 w-[calc(100vw-2rem)] max-w-sm sm:w-96 max-h-[70vh] overflow-y-auto rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-lg z-50 p-2 space-y-2">
           {loading ? (
             <div className="flex items-center justify-center gap-2 py-6 text-xs text-zinc-500 dark:text-zinc-400">
               <Loader2 className="h-4 w-4 animate-spin" />

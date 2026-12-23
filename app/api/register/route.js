@@ -4,6 +4,13 @@ import User from "@/models/User";
 import { registerSchema } from "@/lib/validations/auth";
 
 export async function POST(request) {
+  if (process.env.ALLOW_REGISTRATION !== "true") {
+    return Response.json(
+      { error: "Registration is currently disabled" },
+      { status: 403 }
+    );
+  }
+
   let body;
   try {
     body = await request.json();

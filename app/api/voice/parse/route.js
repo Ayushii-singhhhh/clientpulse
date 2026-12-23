@@ -5,6 +5,9 @@ import {
   parseVoiceCommandWithAI,
   matchClientsForUser,
 } from "@/lib/services/voice";
+import { checkRateLimit } from "@/lib/rate-limit";
+
+export const maxDuration = 60;
 
 export async function POST(request) {
   await connection();
@@ -12,6 +15,18 @@ export async function POST(request) {
   const userId = await getCurrentUserId();
   if (!userId) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const rate = await checkRateLimit({
+    key: `ai-voice:${userId}`,
+    limit: 20,
+    windowMs: 15 * 60 * 1000,
+  });
+  if (!rate.allowed) {
+    return Response.json(
+      { error: "Too many AI parse requests. Please wait a moment and try again." },
+      { status: 429 }
+    );
   }
 
   let body;

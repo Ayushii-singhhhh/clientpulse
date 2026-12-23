@@ -5,6 +5,7 @@ import authConfig from "@/auth.config";
 import connectDB from "@/lib/db";
 import User from "@/models/User";
 import { loginSchema } from "@/lib/validations/auth";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
@@ -22,6 +23,15 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         }
 
         const { email, password } = parsed.data;
+
+        const rate = await checkRateLimit({
+          key: `login:${email}`,
+          limit: 10,
+          windowMs: 15 * 60 * 1000,
+        });
+        if (!rate.allowed) {
+          return null;
+        }
 
         await connectDB();
         const user = await User.findOne({ email }).lean();

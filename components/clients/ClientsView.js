@@ -195,7 +195,7 @@ export default function ClientsView({
           }`}
         >
           {/* Desktop Table */}
-          <div className="hidden md:block overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
+          <div className="hidden md:block overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-950/40 text-xs font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
                 <tr>

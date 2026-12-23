@@ -145,6 +145,7 @@ export default function ClientProfileView({
   const [busyTaskId, setBusyTaskId] = useState(null);
   const [generatingSummary, setGeneratingSummary] = useState(false);
   const [summaryError, setSummaryError] = useState("");
+  const [summarySuccess, setSummarySuccess] = useState("");
   const [aiSummary, setAiSummary] = useState(client.aiSummary);
   const [summaryOutdated, setSummaryOutdated] = useState(isAiSummaryOutdated);
   const [actionError, setActionError] = useState("");
@@ -341,6 +342,7 @@ export default function ClientProfileView({
   async function handleGenerateSummary() {
     if (generatingSummary) return;
     setSummaryError("");
+    setSummarySuccess("");
     setGeneratingSummary(true);
     try {
       const res = await generateClientSummaryAction(client.id);
@@ -349,6 +351,7 @@ export default function ClientProfileView({
       } else if (res?.aiSummary) {
         setAiSummary(res.aiSummary);
         setSummaryOutdated(false);
+        setSummarySuccess("AI summary updated.");
         router.refresh();
       } else {
         setSummaryError("Summary could not be saved. Please try again.");
@@ -604,6 +607,15 @@ export default function ClientProfileView({
                 </span>
               </button>
             </div>
+
+            {summarySuccess && (
+              <div
+                role="status"
+                className="rounded-lg border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/40 px-3.5 py-2 text-sm text-emerald-700 dark:text-emerald-300"
+              >
+                {summarySuccess}
+              </div>
+            )}
 
             {summaryError && (
               <div
