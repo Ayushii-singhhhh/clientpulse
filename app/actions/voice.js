@@ -74,6 +74,8 @@ export async function confirmVoiceCommandAction(input) {
     clientId: rawClientId,
     newClientName,
     newClientCompany,
+    newClientPhone,
+    newClientEmail,
     interaction,
     tasks,
     quotation,
@@ -116,7 +118,12 @@ export async function confirmVoiceCommandAction(input) {
     return { error: "clientId: Please select an existing client" };
   }
 
-  if (!wantsInteraction && tasks.length === 0 && !wantsQuotation) {
+  if (
+    clientMode !== "new" &&
+    !wantsInteraction &&
+    tasks.length === 0 &&
+    !wantsQuotation
+  ) {
     return {
       error:
         "Nothing selected to save. Enable an interaction, task, or quotation.",
@@ -159,6 +166,32 @@ export async function confirmVoiceCommandAction(input) {
 
     if (!forceSave) {
       const duplicateMessages = [];
+
+      if (clientMode === "new") {
+        const targetName = newClientName.trim().toLowerCase();
+        const targetCompany = (newClientCompany || "").trim().toLowerCase();
+        const existingClients = await Client.find({ userId })
+          .select("name company")
+          .lean();
+
+        const matchedClient = existingClients.find((c) => {
+          const existingName = (c.name || "").trim().toLowerCase();
+          const existingCompany = (c.company || "").trim().toLowerCase();
+          if (existingName && existingName === targetName) return true;
+          if (targetCompany && existingCompany && existingCompany === targetCompany) {
+            return true;
+          }
+          return false;
+        });
+
+        if (matchedClient) {
+          duplicateMessages.push(
+            `A client matching "${matchedClient.name}"${
+              matchedClient.company ? ` (${matchedClient.company})` : ""
+            } already exists.`
+          );
+        }
+      }
 
       if (wantsInteraction && clientMode === "existing") {
         const targetOccurredAt = interaction.occurredAt
@@ -242,6 +275,8 @@ export async function confirmVoiceCommandAction(input) {
         userId,
         name: newClientName.trim(),
         company: newClientCompany?.trim() || "",
+        phone: newClientPhone?.trim() || "",
+        email: newClientEmail?.trim().toLowerCase() || "",
         status: "active",
       });
       createdClientId = createdClient._id.toString();
@@ -280,6 +315,7 @@ export async function confirmVoiceCommandAction(input) {
         type: taskItem.type,
         priority: taskItem.priority,
         dueDate: taskItem.dueDate || null,
+        reminderAt: taskItem.reminderAt || null,
         source: "voice",
       });
 
@@ -321,6 +357,7 @@ export async function confirmVoiceCommandAction(input) {
       success: true,
       summary: {
         clientId: resolvedClientId,
+        createdClient: clientMode === "new" && Boolean(createdClientId),
         createdInteraction: Boolean(createdInteraction),
         createdTasksCount: createdTasks.length,
         createdQuotation: Boolean(createdQuotation),

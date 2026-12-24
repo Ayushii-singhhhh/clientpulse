@@ -5,7 +5,12 @@ import authConfig from "@/auth.config";
 const { auth } = NextAuth(authConfig);
 
 const AUTH_ROUTES = new Set(["/login", "/register"]);
-const PUBLIC_API_PREFIXES = ["/api/health", "/api/auth", "/api/register"];
+const PUBLIC_API_PREFIXES = [
+  "/api/health",
+  "/api/auth",
+  "/api/register",
+  "/api/cron/reminders",
+];
 
 export const proxy = auth((req) => {
   const { pathname } = req.nextUrl;
@@ -34,6 +39,6 @@ export const proxy = auth((req) => {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|sw\\.js|manifest\\.webmanifest|icons/|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

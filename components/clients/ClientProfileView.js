@@ -45,6 +45,7 @@ import { generateClientSummaryAction } from "@/app/actions/client-memory";
 import {
   formatISTDate,
   formatISTDateTime,
+  formatISTDueDate,
   getISTDateKey,
   formatINR,
 } from "@/lib/dates";
@@ -1369,7 +1370,7 @@ export default function ClientProfileView({
                           {task.dueDate && (
                             <span className="inline-flex items-center gap-1">
                               <Calendar className="h-3.5 w-3.5" />
-                              Due {formatISTDate(task.dueDate)}
+                              Due {formatISTDueDate(task.dueDate)}
                             </span>
                           )}
                           {task.reminderAt && (

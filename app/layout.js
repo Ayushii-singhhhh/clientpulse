@@ -17,6 +17,14 @@ export const metadata = {
   title: "ClientPulse — Personal CRM & Smart Task Manager",
   description:
     "Personal CRM and Smart Task Manager built with Next.js, MongoDB, Auth.js, and Gemini.",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "ClientPulse",
+  },
+  icons: {
+    apple: "/icons/apple-touch-icon.png",
+  },
 };
 
 export const viewport = {

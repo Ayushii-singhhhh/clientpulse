@@ -9,7 +9,12 @@ import {
   Clock,
   IndianRupee,
 } from "lucide-react";
-import { formatISTDate, formatISTDateTime, formatINR } from "@/lib/dates";
+import {
+  formatISTDate,
+  formatISTDateTime,
+  formatISTDueDate,
+  formatINR,
+} from "@/lib/dates";
 import { getISTDateKeyWithOffset } from "@/lib/tasks-utils";
 
 const EVENT_TYPE_LABELS = {
@@ -365,7 +370,9 @@ export default function TimelineView({
               </div>
 
               <span className="text-xs text-zinc-500 dark:text-zinc-400 shrink-0">
-                {formatISTDateTime(ev.timestamp)}
+                {ev.eventType === "task_due"
+                  ? formatISTDueDate(ev.timestamp)
+                  : formatISTDateTime(ev.timestamp)}
               </span>
             </div>
           ))}

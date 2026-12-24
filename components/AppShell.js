@@ -13,6 +13,7 @@ import {
   Activity,
   LogOut,
   Mic,
+  CheckCircle2,
 } from "lucide-react";
 import { logoutAction } from "@/app/actions/auth";
 import GlobalSearch from "@/components/GlobalSearch";
@@ -55,8 +56,11 @@ function getIsMaxWidth767() {
 export default function AppShell({ children, user = null }) {
   const pathname = usePathname();
   const mainRef = useRef(null);
+  const voicePanelRef = useRef(null);
+  const toastTimerRef = useRef(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [voiceOpen, setVoiceOpen] = useState(false);
+  const [voiceToast, setVoiceToast] = useState("");
   const isMobile = useSyncExternalStore(
     subscribeMaxWidth767,
     getIsMaxWidth767,
@@ -78,6 +82,25 @@ export default function AppShell({ children, user = null }) {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  function showVoiceToast(message) {
+    setVoiceToast(message);
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = setTimeout(() => {
+      setVoiceToast("");
+      toastTimerRef.current = null;
+    }, 3000);
+  }
 
   if (AUTH_PATHS.has(pathname)) {
     return <>{children}</>;
@@ -216,7 +239,10 @@ export default function AppShell({ children, user = null }) {
 
                 <button
                   type="button"
-                  onClick={() => setVoiceOpen(true)}
+                  onClick={() => {
+                    setVoiceOpen(true);
+                    voicePanelRef.current?.startListening();
+                  }}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-2.5 sm:px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 transition-colors cursor-pointer"
                   aria-label="Open voice command"
                   title="Voice command"
@@ -263,7 +289,22 @@ export default function AppShell({ children, user = null }) {
       </div>
 
       {user && (
-        <VoicePanel isOpen={voiceOpen} onClose={() => setVoiceOpen(false)} />
+        <VoicePanel
+          ref={voicePanelRef}
+          isOpen={voiceOpen}
+          onClose={() => setVoiceOpen(false)}
+          onSavedSuccess={showVoiceToast}
+        />
+      )}
+
+      {voiceToast && (
+        <div
+          role="status"
+          className="fixed bottom-4 right-4 z-50 flex items-center gap-2 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-white/95 dark:bg-zinc-900/95 px-4 py-3 text-sm font-medium text-emerald-700 dark:text-emerald-300 shadow-lg"
+        >
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+          <span>{voiceToast}</span>
+        </div>
       )}
     </div>
   );

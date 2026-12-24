@@ -18,11 +18,22 @@ const UserSchema = new mongoose.Schema(
       type: String,
       required: [true, "Password hash is required"],
     },
+    lastDailySummaryDate: {
+      type: String,
+      default: "",
+    },
   },
   {
     timestamps: true,
   }
 );
+
+if (
+  mongoose.models.User &&
+  !mongoose.models.User.schema.path("lastDailySummaryDate")
+) {
+  mongoose.deleteModel("User");
+}
 
 const User = mongoose.models.User || mongoose.model("User", UserSchema);
 

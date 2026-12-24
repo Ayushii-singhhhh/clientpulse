@@ -14,13 +14,14 @@ import {
   CheckSquare,
 } from "lucide-react";
 import TaskFormModal from "@/components/tasks/TaskFormModal";
+import NotificationToggle from "@/components/tasks/NotificationToggle";
 import {
   deleteTaskAction,
   updateTaskStatusAction,
 } from "@/app/actions/tasks";
 import {
-  formatISTDate,
   formatISTDateTime,
+  formatISTDueDate,
   getISTDateKey,
 } from "@/lib/dates";
 import {
@@ -214,14 +215,17 @@ export default function TasksView({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={openAddModal}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-700 transition-colors cursor-pointer self-start sm:self-auto"
-        >
-          <Plus className="h-4 w-4" />
-          <span>Add Task</span>
-        </button>
+        <div className="flex flex-wrap items-start gap-2.5 self-start sm:self-auto">
+          <NotificationToggle />
+          <button
+            type="button"
+            onClick={openAddModal}
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-700 transition-colors cursor-pointer"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Add Task</span>
+          </button>
+        </div>
       </div>
 
       {/* In-App Reminders Banner */}
@@ -436,7 +440,7 @@ export default function TasksView({
                       {task.dueDate && (
                         <span className="inline-flex items-center gap-1">
                           <Calendar className="h-3.5 w-3.5" />
-                          Due {formatISTDate(task.dueDate)}
+                          Due {formatISTDueDate(task.dueDate)}
                         </span>
                       )}
                       {task.reminderAt && (

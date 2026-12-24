@@ -19,6 +19,7 @@ import { updateTaskStatusAction } from "@/app/actions/tasks";
 import {
   formatISTDate,
   formatISTDateTime,
+  formatISTDueDate,
   formatINR,
 } from "@/lib/dates";
 
@@ -262,14 +263,20 @@ export default function DashboardView({ data }) {
                         {task.title}
                       </p>
                     </div>
-                    {task.client && (
-                      <Link
-                        href={`/clients/${task.client.id}`}
-                        className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline block"
-                      >
-                        {task.client.name}
-                      </Link>
-                    )}
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                      Due {formatISTDueDate(task.dueDate)}
+                      {task.client && (
+                        <>
+                          {" · "}
+                          <Link
+                            href={`/clients/${task.client.id}`}
+                            className="text-indigo-600 dark:text-indigo-400 hover:underline"
+                          >
+                            {task.client.name}
+                          </Link>
+                        </>
+                      )}
+                    </p>
                   </div>
 
                   <select
@@ -331,7 +338,7 @@ export default function DashboardView({ data }) {
                       </p>
                     </div>
                     <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                      Due {formatISTDate(task.dueDate)}
+                      Due {formatISTDueDate(task.dueDate)}
                       {task.client && (
                         <>
                           {" · "}
@@ -414,7 +421,7 @@ export default function DashboardView({ data }) {
                     )}
                   </div>
                   <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 shrink-0">
-                    {formatISTDate(task.dueDate)}
+                    {formatISTDueDate(task.dueDate)}
                   </span>
                 </li>
               ))}

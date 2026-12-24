@@ -52,6 +52,10 @@ const TaskSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    reminderNotifiedAt: {
+      type: Date,
+      default: null,
+    },
     completedAt: {
       type: Date,
       default: null,
@@ -69,6 +73,13 @@ const TaskSchema = new mongoose.Schema(
 
 TaskSchema.index({ userId: 1, dueDate: 1 });
 TaskSchema.index({ userId: 1, clientId: 1, status: 1 });
+
+if (
+  mongoose.models.Task &&
+  !mongoose.models.Task.schema.path("reminderNotifiedAt")
+) {
+  mongoose.deleteModel("Task");
+}
 
 const Task = mongoose.models.Task || mongoose.model("Task", TaskSchema);
 
