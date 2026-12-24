@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
   Users,
@@ -16,6 +16,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { logoutAction } from "@/app/actions/auth";
+import { undoVoiceCommandAction } from "@/app/actions/voice";
 import GlobalSearch from "@/components/GlobalSearch";
 import VoicePanel from "@/components/VoicePanel";
 import CursorGrid from "@/components/ui/CursorGrid";
@@ -55,12 +56,14 @@ function getIsMaxWidth767() {
 
 export default function AppShell({ children, user = null }) {
   const pathname = usePathname();
+  const router = useRouter();
   const mainRef = useRef(null);
   const voicePanelRef = useRef(null);
   const toastTimerRef = useRef(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [voiceOpen, setVoiceOpen] = useState(false);
-  const [voiceToast, setVoiceToast] = useState("");
+  const [voiceToast, setVoiceToast] = useState(null);
+  const [undoing, setUndoing] = useState(false);
   const isMobile = useSyncExternalStore(
     subscribeMaxWidth767,
     getIsMaxWidth767,
@@ -91,15 +94,45 @@ export default function AppShell({ children, user = null }) {
     };
   }, []);
 
-  function showVoiceToast(message) {
-    setVoiceToast(message);
+  function showVoiceToast(payload) {
+    const toastObj =
+      typeof payload === "string"
+        ? { message: payload, undoPayload: null, durationMs: 3000 }
+        : payload;
+    setVoiceToast(toastObj);
     if (toastTimerRef.current) {
       clearTimeout(toastTimerRef.current);
     }
     toastTimerRef.current = setTimeout(() => {
-      setVoiceToast("");
+      setVoiceToast(null);
       toastTimerRef.current = null;
-    }, 3000);
+    }, toastObj.durationMs || 10000);
+  }
+
+  async function handleUndoVoice() {
+    if (!voiceToast?.undoPayload || undoing) return;
+    setUndoing(true);
+    try {
+      const res = await undoVoiceCommandAction(voiceToast.undoPayload);
+      if (res?.success) {
+        if (toastTimerRef.current) {
+          clearTimeout(toastTimerRef.current);
+          toastTimerRef.current = null;
+        }
+        setVoiceToast({
+          message: "Undone — voice records removed.",
+          undoPayload: null,
+          durationMs: 3000,
+        });
+        toastTimerRef.current = setTimeout(() => {
+          setVoiceToast(null);
+          toastTimerRef.current = null;
+        }, 3000);
+        router.refresh();
+      }
+    } finally {
+      setUndoing(false);
+    }
   }
 
   if (AUTH_PATHS.has(pathname)) {
@@ -300,10 +333,24 @@ export default function AppShell({ children, user = null }) {
       {voiceToast && (
         <div
           role="status"
-          className="fixed bottom-4 right-4 z-50 flex items-center gap-2 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-white/95 dark:bg-zinc-900/95 px-4 py-3 text-sm font-medium text-emerald-700 dark:text-emerald-300 shadow-lg"
+          className="fixed bottom-4 right-4 left-4 sm:left-auto sm:max-w-md z-50 flex items-center justify-between gap-3 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-white/95 dark:bg-zinc-900/95 px-4 py-3 text-sm font-medium text-emerald-700 dark:text-emerald-300 shadow-lg"
         >
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
-          <span>{voiceToast}</span>
+          <div className="flex items-center gap-2 min-w-0">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+            <span className="truncate sm:whitespace-normal">
+              {voiceToast.message}
+            </span>
+          </div>
+          {voiceToast.undoPayload && (
+            <button
+              type="button"
+              onClick={handleUndoVoice}
+              disabled={undoing}
+              className="shrink-0 rounded-md border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900 disabled:opacity-50 cursor-pointer"
+            >
+              {undoing ? "Undoing..." : "Undo"}
+            </button>
+          )}
         </div>
       )}
     </div>

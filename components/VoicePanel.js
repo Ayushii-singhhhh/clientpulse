@@ -14,7 +14,11 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { confirmVoiceCommandAction } from "@/app/actions/voice";
-import { getISTDateKey, toISTDateTimeLocalInput } from "@/lib/dates";
+import {
+  formatISTDateTime,
+  getISTDateKey,
+  toISTDateTimeLocalInput,
+} from "@/lib/dates";
 
 function resolveInteractionOccurredAtInput(rawOccurredAt) {
   const now = new Date();
@@ -132,6 +136,112 @@ function buildPreviewFromParse(parsed, clientMatch) {
   };
 }
 
+function canAutoSaveParsed(parsed, clientMatch, nextPreview) {
+  const matchStatus = clientMatch?.matchStatus || "none";
+
+  // Similar or multiple matches are ambiguous -> never auto-save
+  if (matchStatus === "multiple" || matchStatus === "similar") {
+    return false;
+  }
+
+  let clientCertain = false;
+  if (nextPreview.clientMode === "new") {
+    clientCertain = nextPreview.newClientName.trim().length > 0;
+  } else if (nextPreview.clientMode === "existing") {
+    clientCertain = matchStatus === "single" && Boolean(nextPreview.clientId);
+  } else if (nextPreview.clientMode === "none") {
+    clientCertain =
+      !parsed?.clientName &&
+      !nextPreview.interaction.include &&
+      !nextPreview.quotation.include &&
+      nextPreview.tasks.length > 0;
+  }
+
+  if (!clientCertain) return false;
+
+  const hasAnyAction =
+    nextPreview.clientMode === "new" ||
+    nextPreview.interaction.include ||
+    nextPreview.tasks.length > 0 ||
+    nextPreview.quotation.include;
+
+  if (!hasAnyAction) return false;
+
+  if (
+    nextPreview.interaction.include &&
+    !nextPreview.interaction.title.trim()
+  ) {
+    return false;
+  }
+
+  if (nextPreview.quotation.include) {
+    const amt = Number(nextPreview.quotation.amount);
+    if (
+      !nextPreview.quotation.title.trim() ||
+      nextPreview.quotation.amount === "" ||
+      !Number.isFinite(amt) ||
+      amt < 0
+    ) {
+      return false;
+    }
+  }
+
+  if (nextPreview.tasks.some((t) => !t.title.trim())) {
+    return false;
+  }
+
+  return true;
+}
+
+function buildConfirmPayload(targetPreview, forceSave = false) {
+  return {
+    forceSave,
+    clientMode: targetPreview.clientMode,
+    clientId: targetPreview.clientId || null,
+    newClientName: targetPreview.newClientName || null,
+    newClientCompany: targetPreview.newClientCompany || null,
+    newClientPhone: targetPreview.newClientPhone || null,
+    newClientEmail: targetPreview.newClientEmail || null,
+    interaction: targetPreview.interaction.include
+      ? {
+          include: true,
+          type: targetPreview.interaction.type || "note",
+          title: targetPreview.interaction.title || "",
+          details: targetPreview.interaction.details || "",
+          requirements: targetPreview.interaction.requirementsText
+            .split(/\r?\n/)
+            .map((s) => s.trim())
+            .filter(Boolean),
+          occurredAt: targetPreview.interaction.occurredAt || null,
+        }
+      : { include: false },
+    tasks: targetPreview.tasks
+      .filter((t) => t.title.trim().length > 0)
+      .map((t) => ({
+        title: t.title.trim(),
+        type: t.type || "task",
+        dueDate: t.dueDate
+          ? t.dueTime
+            ? `${t.dueDate}T${t.dueTime}`
+            : t.dueDate
+          : null,
+        reminderAt: t.reminderAt || null,
+        priority: t.priority || "medium",
+      })),
+    quotation: targetPreview.quotation.include
+      ? {
+          include: true,
+          title: targetPreview.quotation.title || "",
+          amount:
+            targetPreview.quotation.amount === ""
+              ? null
+              : Number(targetPreview.quotation.amount),
+          status: targetPreview.quotation.status || "draft",
+        }
+      : { include: false },
+  };
+}
+
 const VoicePanel = forwardRef(function VoicePanel(
   { isOpen, onClose, onSavedSuccess },
   ref
@@ -143,6 +253,7 @@ const VoicePanel = forwardRef(function VoicePanel(
   const hadErrorRef = useRef(false);
   const langRef = useRef("en-IN");
   const transcriptRef = useRef("");
+  const silenceTimerRef = useRef(null);
 
   const [lang, setLang] = useState("en-IN");
   const [recording, setRecording] = useState(false);
@@ -169,6 +280,9 @@ const VoicePanel = forwardRef(function VoicePanel(
   useEffect(() => {
     return () => {
       shouldKeepListeningRef.current = false;
+      if (silenceTimerRef.current) {
+        clearTimeout(silenceTimerRef.current);
+      }
       if (recognitionRef.current) {
         try {
           recognitionRef.current.stop();
@@ -184,6 +298,10 @@ const VoicePanel = forwardRef(function VoicePanel(
     function onKeyDown(e) {
       if (e.key === "Escape" && !parsing && !saving) {
         shouldKeepListeningRef.current = false;
+        if (silenceTimerRef.current) {
+          clearTimeout(silenceTimerRef.current);
+          silenceTimerRef.current = null;
+        }
         if (recognitionRef.current) {
           try {
             recognitionRef.current.stop();
@@ -200,8 +318,16 @@ const VoicePanel = forwardRef(function VoicePanel(
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isOpen, parsing, saving, onClose]);
 
+  function clearSilenceTimer() {
+    if (silenceTimerRef.current) {
+      clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
+  }
+
   function stopRecording() {
     shouldKeepListeningRef.current = false;
+    clearSilenceTimer();
     if (recognitionRef.current) {
       try {
         recognitionRef.current.stop();
@@ -211,6 +337,18 @@ const VoicePanel = forwardRef(function VoicePanel(
       recognitionRef.current = null;
     }
     setRecording(false);
+  }
+
+  function scheduleSilenceAutoParse() {
+    clearSilenceTimer();
+    silenceTimerRef.current = setTimeout(() => {
+      silenceTimerRef.current = null;
+      if (!shouldKeepListeningRef.current) return;
+      const currentText = transcriptRef.current.trim();
+      if (currentText.length < 2) return;
+      stopRecording();
+      runParse(currentText, { autoSaveIfCertain: true });
+    }, 3000);
   }
 
   function createAndStartSession(SpeechRecognition) {
@@ -237,14 +375,19 @@ const VoicePanel = forwardRef(function VoicePanel(
           committedTranscriptRef.current += finalChunk;
         }
 
-        setTranscript(
-          `${committedTranscriptRef.current}${interimChunk}`.trimStart()
-        );
+        const nextTranscript = `${committedTranscriptRef.current}${interimChunk}`.trimStart();
+        transcriptRef.current = nextTranscript;
+        setTranscript(nextTranscript);
+
+        if ((finalChunk.trim() || interimChunk.trim()) && shouldKeepListeningRef.current) {
+          scheduleSilenceAutoParse();
+        }
       };
 
       recognition.onerror = (event) => {
         hadErrorRef.current = true;
         shouldKeepListeningRef.current = false;
+        clearSilenceTimer();
         if (
           event.error === "not-allowed" ||
           event.error === "service-not-allowed"
@@ -276,6 +419,7 @@ const VoicePanel = forwardRef(function VoicePanel(
     } catch {
       hadErrorRef.current = true;
       shouldKeepListeningRef.current = false;
+      clearSilenceTimer();
       recognitionRef.current = null;
       setSpeechNotice(
         "Could not start microphone. Please type your command below."
@@ -343,100 +487,24 @@ const VoicePanel = forwardRef(function VoicePanel(
     }
   }
 
-  async function handleParse() {
-    if (recording) stopRecording();
-    setParseError("");
+  async function submitConfirmPayload(payload, targetPreview, { isAutoSaved = false } = {}) {
     setSaveError("");
-    setDuplicateWarning(null);
-    setSavedSummary(null);
-    setParsing(true);
-
-    try {
-      const res = await fetch("/api/voice/parse", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ transcript }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        setParseError(data?.error || "Failed to parse voice command.");
-        setParsing(false);
-        return;
-      }
-
-      setPreview(buildPreviewFromParse(data.parsed, data.clientMatch));
-    } catch {
-      setParseError("Network error while parsing command. Your transcript is preserved.");
-    } finally {
-      setParsing(false);
-    }
-  }
-
-  async function handleConfirmSave(forceSave = false) {
-    if (!preview || saving) return;
-    setSaveError("");
-    if (!forceSave) {
+    if (!payload.forceSave) {
       setDuplicateWarning(null);
     }
     setSaving(true);
 
-    const payload = {
-      forceSave,
-      clientMode: preview.clientMode,
-      clientId: preview.clientId || null,
-      newClientName: preview.newClientName || null,
-      newClientCompany: preview.newClientCompany || null,
-      newClientPhone: preview.newClientPhone || null,
-      newClientEmail: preview.newClientEmail || null,
-      interaction: preview.interaction.include
-        ? {
-            include: true,
-            type: preview.interaction.type || "note",
-            title: preview.interaction.title || "",
-            details: preview.interaction.details || "",
-            requirements: preview.interaction.requirementsText
-              .split(/\r?\n/)
-              .map((s) => s.trim())
-              .filter(Boolean),
-            occurredAt: preview.interaction.occurredAt || null,
-          }
-        : { include: false },
-      tasks: preview.tasks
-        .filter((t) => t.title.trim().length > 0)
-        .map((t) => ({
-          title: t.title.trim(),
-          type: t.type || "task",
-          dueDate: t.dueDate
-            ? t.dueTime
-              ? `${t.dueDate}T${t.dueTime}`
-              : t.dueDate
-            : null,
-          reminderAt: t.reminderAt || null,
-          priority: t.priority || "medium",
-        })),
-      quotation: preview.quotation.include
-        ? {
-            include: true,
-            title: preview.quotation.title || "",
-            amount:
-              preview.quotation.amount === ""
-                ? null
-                : Number(preview.quotation.amount),
-            status: preview.quotation.status || "draft",
-          }
-        : { include: false },
-    };
-
     try {
       const result = await confirmVoiceCommandAction(payload);
       if (result?.duplicateWarning) {
+        setPreview(targetPreview);
         setDuplicateWarning(result.duplicateWarning);
         setSaving(false);
         return;
       }
 
       if (result?.error) {
+        setPreview(targetPreview);
         setSaveError(result.error);
         setSaving(false);
         return;
@@ -446,7 +514,7 @@ const VoicePanel = forwardRef(function VoicePanel(
       const summary = result.summary || {};
       const todayIST = getISTDateKey(new Date().toISOString());
       const hasTaskDueToday = payload.tasks.some(
-        (t) => t.dueDate && t.dueDate === todayIST
+        (t) => t.dueDate && getISTDateKey(t.dueDate) === todayIST
       );
 
       let destination = "/";
@@ -468,10 +536,15 @@ const VoicePanel = forwardRef(function VoicePanel(
       }
       if (summary.createdQuotation) parts.push("1 quotation");
 
+      const forWhom = summary.clientName ? ` for ${summary.clientName}` : "";
+      const whenText = summary.savedAtIso
+        ? ` at ${formatISTDateTime(summary.savedAtIso)} (IST)`
+        : "";
+      const prefix = isAutoSaved ? "Auto-saved" : "Saved";
       const toastMessage =
         parts.length > 0
-          ? `Saved successfully: ${parts.join(", ")}.`
-          : "Saved successfully.";
+          ? `${prefix} ${parts.join(", ")}${forWhom}${whenText}.`
+          : `${prefix}${forWhom}${whenText}.`;
 
       setDuplicateWarning(null);
       setPreview(null);
@@ -481,15 +554,76 @@ const VoicePanel = forwardRef(function VoicePanel(
 
       onClose();
       if (onSavedSuccess) {
-        onSavedSuccess(toastMessage);
+        onSavedSuccess({
+          message: toastMessage,
+          undoPayload: summary.undoPayload || null,
+          durationMs: 10000,
+        });
       }
       router.push(destination);
       router.refresh();
     } catch {
+      setPreview(targetPreview);
       setSaveError("Unable to save right now. Please try again.");
     } finally {
       setSaving(false);
     }
+  }
+
+  async function runParse(rawTranscript, { autoSaveIfCertain = false } = {}) {
+    if (recording) stopRecording();
+    clearSilenceTimer();
+    setParseError("");
+    setSaveError("");
+    setDuplicateWarning(null);
+    setSavedSummary(null);
+    setParsing(true);
+
+    try {
+      const res = await fetch("/api/voice/parse", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ transcript: rawTranscript }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        setParseError(data?.error || "Failed to parse voice command.");
+        setParsing(false);
+        return;
+      }
+
+      const nextPreview = buildPreviewFromParse(data.parsed, data.clientMatch);
+      setParsing(false);
+
+      if (
+        autoSaveIfCertain &&
+        canAutoSaveParsed(data.parsed, data.clientMatch, nextPreview)
+      ) {
+        await submitConfirmPayload(
+          buildConfirmPayload(nextPreview, false),
+          nextPreview,
+          { isAutoSaved: true }
+        );
+        return;
+      }
+
+      setPreview(nextPreview);
+    } catch {
+      setParseError("Network error while parsing command. Your transcript is preserved.");
+      setParsing(false);
+    }
+  }
+
+  function handleParse() {
+    runParse(transcript, { autoSaveIfCertain: false });
+  }
+
+  async function handleConfirmSave(forceSave = false) {
+    if (!preview || saving) return;
+    await submitConfirmPayload(buildConfirmPayload(preview, forceSave), preview, {
+      isAutoSaved: false,
+    });
   }
 
   return (
@@ -708,13 +842,16 @@ const VoicePanel = forwardRef(function VoicePanel(
                       ? "New client requested"
                       : preview.matchStatus === "single"
                       ? "1 clear match"
+                      : preview.matchStatus === "similar"
+                      ? "Similar client found — please choose"
                       : preview.matchStatus === "multiple"
                       ? "Multiple matches — please choose"
                       : "No match found"}
                   </span>
                 </div>
 
-                {preview.matchStatus === "multiple" &&
+                {(preview.matchStatus === "multiple" ||
+                  preview.matchStatus === "similar") &&
                   preview.candidates.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
                       {preview.candidates.map((cand) => (

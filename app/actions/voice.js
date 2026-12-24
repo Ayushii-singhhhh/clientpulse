@@ -1,5 +1,6 @@
 "use server";
 
+import mongoose from "mongoose";
 import { revalidatePath } from "next/cache";
 import connectDB from "@/lib/db";
 import { getCurrentUserId } from "@/lib/auth";
@@ -7,7 +8,7 @@ import Client from "@/models/Client";
 import Interaction from "@/models/Interaction";
 import Task from "@/models/Task";
 import Quotation from "@/models/Quotation";
-import { voiceConfirmSchema } from "@/lib/validations/voice";
+import { voiceConfirmSchema, undoVoiceSchema } from "@/lib/validations/voice";
 import {
   getISTDateKey,
   parseISTInputToUTC,
@@ -269,6 +270,7 @@ export async function confirmVoiceCommandAction(input) {
     }
 
     let resolvedClientId = null;
+    let resolvedClientName = "";
 
     if (clientMode === "new") {
       const createdClient = await Client.create({
@@ -281,8 +283,16 @@ export async function confirmVoiceCommandAction(input) {
       });
       createdClientId = createdClient._id.toString();
       resolvedClientId = createdClientId;
+      resolvedClientName = createdClient.name;
     } else if (clientMode === "existing") {
       resolvedClientId = rawClientId;
+      const existingClientDoc = await Client.findOne({
+        _id: rawClientId,
+        userId,
+      })
+        .select("name")
+        .lean();
+      resolvedClientName = existingClientDoc?.name || "";
     }
 
     let createdInteraction = null;
@@ -357,15 +367,73 @@ export async function confirmVoiceCommandAction(input) {
       success: true,
       summary: {
         clientId: resolvedClientId,
+        clientName: resolvedClientName,
         createdClient: clientMode === "new" && Boolean(createdClientId),
         createdInteraction: Boolean(createdInteraction),
         createdTasksCount: createdTasks.length,
         createdQuotation: Boolean(createdQuotation),
+        savedAtIso: new Date().toISOString(),
+        undoPayload: {
+          clientId: createdClientId,
+          interactionId: createdInteractionId,
+          taskIds: createdTaskIds,
+          quotationId: createdQuotationId,
+        },
       },
     };
   } catch (error) {
     await rollbackCreatedRecords();
     console.error("Confirm voice command error:", error?.message || "Unknown error");
     return { error: "Unable to save voice command items right now" };
+  }
+}
+
+export async function undoVoiceCommandAction(input) {
+  const userId = await getCurrentUserId();
+  if (!userId) {
+    return { error: "Unauthorized" };
+  }
+
+  const parsed = undoVoiceSchema.safeParse(input);
+  if (!parsed.success) {
+    return { error: "Invalid undo request" };
+  }
+
+  const { clientId, interactionId, taskIds, quotationId } = parsed.data;
+
+  try {
+    await connectDB();
+    const ops = [];
+
+    if (quotationId && mongoose.Types.ObjectId.isValid(quotationId)) {
+      ops.push(Quotation.deleteOne({ _id: quotationId, userId }));
+    }
+
+    const validTaskIds = taskIds.filter((id) =>
+      mongoose.Types.ObjectId.isValid(id)
+    );
+    if (validTaskIds.length > 0) {
+      ops.push(Task.deleteMany({ _id: { $in: validTaskIds }, userId }));
+    }
+
+    if (interactionId && mongoose.Types.ObjectId.isValid(interactionId)) {
+      ops.push(Interaction.deleteOne({ _id: interactionId, userId }));
+    }
+
+    if (clientId && mongoose.Types.ObjectId.isValid(clientId)) {
+      ops.push(Client.deleteOne({ _id: clientId, userId }));
+    }
+
+    await Promise.all(ops);
+
+    revalidatePath("/");
+    revalidatePath("/clients");
+    revalidatePath("/tasks");
+    revalidatePath("/timeline");
+
+    return { success: true };
+  } catch (error) {
+    console.error("Undo voice command error:", error?.message || "Unknown error");
+    return { error: "Unable to undo right now" };
   }
 }
