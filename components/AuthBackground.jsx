@@ -3,20 +3,20 @@
 import { useSyncExternalStore } from "react";
 import CursorGrid from "@/components/ui/CursorGrid";
 
-function subscribeMinWidth768(callback) {
-  const mq = window.matchMedia("(min-width: 768px)");
+function subscribeMaxWidth767(callback) {
+  const mq = window.matchMedia("(max-width: 767px)");
   mq.addEventListener("change", callback);
   return () => mq.removeEventListener("change", callback);
 }
 
-function getIsMinWidth768() {
-  return window.matchMedia("(min-width: 768px)").matches;
+function getIsMaxWidth767() {
+  return window.matchMedia("(max-width: 767px)").matches;
 }
 
 export default function AuthBackground({ children }) {
-  const showCursorGrid = useSyncExternalStore(
-    subscribeMinWidth768,
-    getIsMinWidth768,
+  const isMobile = useSyncExternalStore(
+    subscribeMaxWidth767,
+    getIsMaxWidth767,
     () => false
   );
 
@@ -26,17 +26,15 @@ export default function AuthBackground({ children }) {
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 z-0"
       >
-        {showCursorGrid ? (
-          <CursorGrid
-            cellSize={60}
-            color="#6366f1"
-            gridOpacity={0.1}
-            spotlight={0.6}
-            clickPulse={true}
-          />
-        ) : (
-          <div className="h-full w-full bg-[radial-gradient(circle_at_top,rgba(99,102,241,0.16),transparent_60%)]" />
-        )}
+        <CursorGrid
+          cellSize={isMobile ? 48 : 60}
+          color="#6366f1"
+          gridOpacity={0.1}
+          spotlight={0.6}
+          clickPulse={true}
+          ambient={isMobile ? 0.35 : 0}
+          dpr={isMobile ? 1.5 : undefined}
+        />
       </div>
 
       <div className="relative z-10 w-full max-w-md">{children}</div>

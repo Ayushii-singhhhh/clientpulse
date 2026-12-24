@@ -42,14 +42,14 @@ function getInitials(name) {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-function subscribeMinWidth768(callback) {
-  const mq = window.matchMedia("(min-width: 768px)");
+function subscribeMaxWidth767(callback) {
+  const mq = window.matchMedia("(max-width: 767px)");
   mq.addEventListener("change", callback);
   return () => mq.removeEventListener("change", callback);
 }
 
-function getIsMinWidth768() {
-  return window.matchMedia("(min-width: 768px)").matches;
+function getIsMaxWidth767() {
+  return window.matchMedia("(max-width: 767px)").matches;
 }
 
 export default function AppShell({ children, user = null }) {
@@ -57,9 +57,9 @@ export default function AppShell({ children, user = null }) {
   const mainRef = useRef(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [voiceOpen, setVoiceOpen] = useState(false);
-  const showCursorGrid = useSyncExternalStore(
-    subscribeMinWidth768,
-    getIsMinWidth768,
+  const isMobile = useSyncExternalStore(
+    subscribeMaxWidth767,
+    getIsMaxWidth767,
     () => false
   );
 
@@ -94,18 +94,18 @@ export default function AppShell({ children, user = null }) {
       >
         <div className="absolute -top-36 -left-28 h-[34rem] w-[34rem] rounded-full bg-[radial-gradient(circle,rgba(99,102,241,0.14)_0%,transparent_70%)]" />
         <div className="absolute -bottom-40 -right-24 h-[38rem] w-[38rem] rounded-full bg-[radial-gradient(circle,rgba(139,92,246,0.12)_0%,transparent_70%)]" />
-        {showCursorGrid && (
-          <CursorGrid
-            cellSize={60}
-            color="#6366f1"
-            gridOpacity={0.05}
-            fillOpacity={0.04}
-            spotlight={0.35}
-            radius={120}
-            clickPulse={false}
-            intro={false}
-          />
-        )}
+        <CursorGrid
+          cellSize={isMobile ? 48 : 60}
+          color="#6366f1"
+          gridOpacity={0.05}
+          fillOpacity={0.04}
+          spotlight={0.35}
+          radius={120}
+          clickPulse={false}
+          intro={false}
+          ambient={isMobile ? 0.35 : 0}
+          dpr={isMobile ? 1.5 : undefined}
+        />
       </div>
 
       {/* Mobile backdrop */}

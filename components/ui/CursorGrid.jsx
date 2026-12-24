@@ -525,8 +525,29 @@ const CursorGrid = ({
     const onPointerDown = event => {
       const s = settingsRef.current;
       const { x, y, inside } = locate(event);
-      if (!inside || !s.clickPulse || reduce) return;
+      if (!inside) return;
+      if (event.pointerType === 'touch') {
+        pointer.inside = true;
+        pointer.x = x;
+        pointer.y = y;
+        mouse.x = x;
+        mouse.y = y;
+        energize(x, y);
+        wake();
+      }
+      if (!s.clickPulse || reduce) return;
       pulses.push({ x, y, t0: clock, strength: 1 });
+      wake();
+    };
+
+    const onTouchMove = event => {
+      const touch = event.touches?.[0];
+      if (!touch) return;
+      onPointerMove(touch);
+    };
+
+    const onTouchEnd = () => {
+      pointer.inside = false;
       wake();
     };
 
@@ -550,6 +571,9 @@ const CursorGrid = ({
     intersection.observe(container);
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('pointerdown', onPointerDown, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: true });
+    window.addEventListener('touchend', onTouchEnd, { passive: true });
+    window.addEventListener('touchcancel', onTouchEnd, { passive: true });
     document.documentElement.addEventListener('pointerleave', onPointerLeave);
     document.addEventListener('visibilitychange', onVisibility);
     rebuild();
@@ -571,6 +595,9 @@ const CursorGrid = ({
       intersection.disconnect();
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('touchcancel', onTouchEnd);
       document.documentElement.removeEventListener('pointerleave', onPointerLeave);
       document.removeEventListener('visibilitychange', onVisibility);
       gl.deleteTexture(stateTexture);
