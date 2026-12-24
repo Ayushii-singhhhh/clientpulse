@@ -95,7 +95,7 @@ export default function GlobalSearch() {
   }
 
   return (
-    <div ref={containerRef} className="relative w-36 sm:w-56 md:w-72">
+    <div ref={containerRef} className="relative w-32 sm:w-56 md:w-72">
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
         <input

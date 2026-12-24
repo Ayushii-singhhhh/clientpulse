@@ -19,6 +19,12 @@ export const metadata = {
     "Personal CRM and Smart Task Manager built with Next.js, MongoDB, Auth.js, and Gemini.",
 };
 
+export const viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
+
 export default function RootLayout({ children }) {
   return (
     <html
@@ -28,7 +34,7 @@ export default function RootLayout({ children }) {
       <body className="min-h-full font-sans">
         <Suspense
           fallback={
-            <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950" />
+            <div className="min-h-dvh bg-zinc-50 dark:bg-zinc-950" />
           }
         >
           <AuthenticatedShell>{children}</AuthenticatedShell>

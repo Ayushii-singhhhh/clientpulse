@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -42,11 +42,26 @@ function getInitials(name) {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
+function subscribeMinWidth768(callback) {
+  const mq = window.matchMedia("(min-width: 768px)");
+  mq.addEventListener("change", callback);
+  return () => mq.removeEventListener("change", callback);
+}
+
+function getIsMinWidth768() {
+  return window.matchMedia("(min-width: 768px)").matches;
+}
+
 export default function AppShell({ children, user = null }) {
   const pathname = usePathname();
   const mainRef = useRef(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [voiceOpen, setVoiceOpen] = useState(false);
+  const showCursorGrid = useSyncExternalStore(
+    subscribeMinWidth768,
+    getIsMinWidth768,
+    () => false
+  );
 
   useEffect(() => {
     if (mainRef.current) {
@@ -72,23 +87,25 @@ export default function AppShell({ children, user = null }) {
   const initials = getInitials(user?.name);
 
   return (
-    <div className="relative h-dvh overflow-hidden flex bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+    <div className="relative h-dvh overflow-hidden flex pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
       >
         <div className="absolute -top-36 -left-28 h-[34rem] w-[34rem] rounded-full bg-[radial-gradient(circle,rgba(99,102,241,0.14)_0%,transparent_70%)]" />
         <div className="absolute -bottom-40 -right-24 h-[38rem] w-[38rem] rounded-full bg-[radial-gradient(circle,rgba(139,92,246,0.12)_0%,transparent_70%)]" />
-        <CursorGrid
-          cellSize={60}
-          color="#6366f1"
-          gridOpacity={0.05}
-          fillOpacity={0.04}
-          spotlight={0.35}
-          radius={120}
-          clickPulse={false}
-          intro={false}
-        />
+        {showCursorGrid && (
+          <CursorGrid
+            cellSize={60}
+            color="#6366f1"
+            gridOpacity={0.05}
+            fillOpacity={0.04}
+            spotlight={0.35}
+            radius={120}
+            clickPulse={false}
+            intro={false}
+          />
+        )}
       </div>
 
       {/* Mobile backdrop */}
@@ -102,7 +119,7 @@ export default function AppShell({ children, user = null }) {
 
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-64 flex flex-col border-r border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-900/95 glass-sidebar transition-transform duration-200 ease-in-out lg:static lg:z-10 lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 w-64 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] flex flex-col border-r border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-900/95 glass-sidebar transition-transform duration-200 ease-in-out lg:static lg:z-10 lg:translate-x-0 ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
         aria-label="Sidebar navigation"
@@ -177,7 +194,7 @@ export default function AppShell({ children, user = null }) {
       {/* Main column */}
       <div className="relative z-10 flex-1 flex flex-col min-w-0 min-h-0">
         {/* Top bar */}
-        <header className="relative z-20 h-16 flex items-center justify-between gap-4 px-4 sm:px-6 lg:px-8 glass-header shrink-0">
+        <header className="relative z-20 min-h-16 pt-[env(safe-area-inset-top)] flex items-center justify-between gap-2 sm:gap-4 px-4 sm:px-6 lg:px-8 glass-header shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -237,7 +254,10 @@ export default function AppShell({ children, user = null }) {
         </header>
 
         {/* Page content */}
-        <main ref={mainRef} className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 lg:p-8">
+        <main
+          ref={mainRef}
+          className="flex-1 min-h-0 overflow-y-auto p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-6 lg:p-8"
+        >
           <div className="max-w-7xl mx-auto">{children}</div>
         </main>
       </div>
