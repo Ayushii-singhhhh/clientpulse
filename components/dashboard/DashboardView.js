@@ -127,7 +127,7 @@ export default function DashboardView({ data }) {
             <Link
               key={card.label}
               href={card.href}
-              className="group rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 hover:border-indigo-300 dark:hover:border-indigo-700 transition-colors"
+              className="group glass glass-hover rounded-xl p-4"
             >
               <div className="flex items-center justify-between">
                 <span
@@ -158,7 +158,7 @@ export default function DashboardView({ data }) {
       )}
 
       {/* Due Reminders */}
-      <section className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 space-y-3">
+      <section className="glass glass-hover rounded-xl p-5 space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
             <Bell className="h-4 w-4 text-amber-500" />
@@ -221,7 +221,7 @@ export default function DashboardView({ data }) {
       {/* Main 2-column grid: Today's Tasks & Overdue Tasks */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Today's Tasks */}
-        <section className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 space-y-4">
+        <section className="glass glass-hover rounded-xl p-5 space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
               <CalendarCheck className="h-4 w-4 text-blue-600 dark:text-blue-400" />
@@ -294,7 +294,7 @@ export default function DashboardView({ data }) {
         </section>
 
         {/* Overdue Tasks */}
-        <section className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 space-y-4">
+        <section className="glass glass-hover rounded-xl p-5 space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
               <AlertTriangle className="h-4 w-4 text-red-600 dark:text-red-400" />
@@ -371,7 +371,7 @@ export default function DashboardView({ data }) {
       {/* Bottom 2-column grid: Upcoming Follow-ups (next 7 days) & Recent Client Activities */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Upcoming Follow-ups (next 7 days) */}
-        <section className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 space-y-4">
+        <section className="glass glass-hover rounded-xl p-5 space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
               <Calendar className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
@@ -423,7 +423,7 @@ export default function DashboardView({ data }) {
         </section>
 
         {/* Recent Client Activities */}
-        <section className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 space-y-4">
+        <section className="glass glass-hover rounded-xl p-5 space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
               <Activity className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />

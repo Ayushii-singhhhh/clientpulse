@@ -226,7 +226,7 @@ export default function TasksView({
 
       {/* In-App Reminders Banner */}
       {dueReminders.length > 0 && (
-        <div className="rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/80 dark:bg-amber-950/30 p-4 space-y-3">
+        <div className="glass glass-hover rounded-xl border-amber-200/80 dark:border-amber-700/40 p-4 space-y-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-amber-800 dark:text-amber-300">
             <Bell className="h-4 w-4 shrink-0" />
             <span>
@@ -266,7 +266,7 @@ export default function TasksView({
       )}
 
       {/* Tabs + Filters */}
-      <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 space-y-4">
+      <div className="glass rounded-xl p-4 space-y-4">
         <div className="flex flex-wrap gap-1.5">
           {TABS.map((tab) => {
             const isActive = activeTab === tab.id;
@@ -366,7 +366,7 @@ export default function TasksView({
 
       {/* Task List */}
       {visibleTasks.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900/60 p-10 text-center space-y-2">
+        <div className="glass rounded-xl p-10 text-center space-y-2">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">
             <CheckSquare className="h-6 w-6" />
           </div>
@@ -385,7 +385,7 @@ export default function TasksView({
             return (
               <div
                 key={task.id}
-                className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 space-y-3"
+                className="glass glass-hover rounded-xl p-5 space-y-3"
               >
                 <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                   <div className="space-y-1.5 min-w-0">

@@ -377,7 +377,7 @@ export default function ClientProfileView({
       </div>
 
       {/* Header Card */}
-      <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6">
+      <div className="glass rounded-xl p-6">
         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-3">
@@ -478,7 +478,7 @@ export default function ClientProfileView({
       {activeTab === "overview" && (
         <div className="space-y-6">
           {/* Current Status Card */}
-          <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 space-y-4">
+          <div className="glass glass-hover rounded-xl p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                 Current Status
@@ -563,7 +563,7 @@ export default function ClientProfileView({
           </div>
 
           {/* AI Summary Card */}
-          <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 space-y-4">
+          <div className="glass glass-hover rounded-xl p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -757,7 +757,7 @@ export default function ClientProfileView({
 
           {/* Last Interaction & Last Quotation */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 space-y-3">
+            <div className="glass glass-hover rounded-xl p-6 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                   <Clock className="h-4 w-4" />
@@ -813,7 +813,7 @@ export default function ClientProfileView({
               )}
             </div>
 
-            <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 space-y-3">
+            <div className="glass glass-hover rounded-xl p-6 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                   <IndianRupee className="h-4 w-4" />
@@ -873,7 +873,7 @@ export default function ClientProfileView({
           {/* Client Details Grid */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2 space-y-6">
-              <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 space-y-4">
+              <div className="glass glass-hover rounded-xl p-6 space-y-4">
                 <h3 className="text-sm font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                   Client Details
                 </h3>
@@ -921,7 +921,7 @@ export default function ClientProfileView({
                 </dl>
               </div>
 
-              <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 space-y-3">
+              <div className="glass glass-hover rounded-xl p-6 space-y-3">
                 <h3 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                   <FileText className="h-4 w-4" />
                   Notes
@@ -933,7 +933,7 @@ export default function ClientProfileView({
             </div>
 
             <div className="space-y-6">
-              <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 space-y-3">
+              <div className="glass glass-hover rounded-xl p-6 space-y-3">
                 <h3 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                   <Tag className="h-4 w-4" />
                   Aliases
@@ -963,7 +963,7 @@ export default function ClientProfileView({
       {/* TAB: HISTORY */}
       {activeTab === "history" && (
         <div className="space-y-6">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+          <div className="glass flex flex-col lg:flex-row lg:items-center justify-between gap-4 rounded-xl p-4">
             <div className="flex flex-wrap items-center gap-3">
               <select
                 value={typeFilter}
@@ -1047,7 +1047,7 @@ export default function ClientProfileView({
                     {group.items.map((item) => (
                       <div
                         key={item.id}
-                        className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 space-y-3"
+                        className="glass glass-hover rounded-xl p-5 space-y-3"
                       >
                         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
                           <div className="space-y-1">
@@ -1127,7 +1127,7 @@ export default function ClientProfileView({
 
       {/* TAB: REQUIREMENTS */}
       {activeTab === "requirements" && (
-        <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 space-y-4">
+        <div className="glass rounded-xl p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
               <h3 className="flex items-center gap-2 text-base font-semibold text-zinc-900 dark:text-zinc-100">
@@ -1188,7 +1188,7 @@ export default function ClientProfileView({
       {/* TAB: QUOTATIONS */}
       {activeTab === "quotations" && (
         <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+          <div className="glass flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl p-4">
             <div>
               <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
                 Quotations
@@ -1222,7 +1222,7 @@ export default function ClientProfileView({
               {quotations.map((q) => (
                 <div
                   key={q.id}
-                  className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 space-y-3"
+                  className="glass glass-hover rounded-xl p-5 space-y-3"
                 >
                   <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                     <div className="space-y-1">
@@ -1296,7 +1296,7 @@ export default function ClientProfileView({
       {/* TAB: TASKS */}
       {activeTab === "tasks" && (
         <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+          <div className="glass flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl p-4">
             <div>
               <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
                 Tasks &amp; Follow-ups
@@ -1332,7 +1332,7 @@ export default function ClientProfileView({
                 return (
                   <div
                     key={task.id}
-                    className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 space-y-3"
+                    className="glass glass-hover rounded-xl p-5 space-y-3"
                   >
                     <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                       <div className="space-y-1.5 min-w-0">

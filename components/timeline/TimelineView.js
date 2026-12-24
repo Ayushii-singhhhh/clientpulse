@@ -109,7 +109,7 @@ export default function TimelineView({
         </div>
 
         {/* Single Day vs Range Toggle */}
-        <div className="inline-flex rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-1 self-start sm:self-auto">
+        <div className="glass inline-flex rounded-lg p-1 self-start sm:self-auto">
           <button
             type="button"
             disabled={isPending}
@@ -144,7 +144,7 @@ export default function TimelineView({
       </div>
 
       {/* Date & Filter Controls */}
-      <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 space-y-4">
+      <div className="glass rounded-xl p-4 space-y-4">
         {mode === "single" ? (
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -295,7 +295,7 @@ export default function TimelineView({
 
       {/* Events List */}
       {events.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900/60 p-10 text-center space-y-2">
+        <div className="glass rounded-xl p-10 text-center space-y-2">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">
             <Clock className="h-6 w-6" />
           </div>
@@ -315,7 +315,7 @@ export default function TimelineView({
           {events.map((ev) => (
             <div
               key={ev.id}
-              className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+              className="glass glass-hover rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
             >
               <div className="space-y-1.5 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">

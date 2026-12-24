@@ -17,6 +17,7 @@ import {
 import { logoutAction } from "@/app/actions/auth";
 import GlobalSearch from "@/components/GlobalSearch";
 import VoicePanel from "@/components/VoicePanel";
+import CursorGrid from "@/components/ui/CursorGrid";
 
 const NAV_ITEMS = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
@@ -71,7 +72,25 @@ export default function AppShell({ children, user = null }) {
   const initials = getInitials(user?.name);
 
   return (
-    <div className="h-dvh overflow-hidden flex bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+    <div className="relative h-dvh overflow-hidden flex bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
+      >
+        <div className="absolute -top-36 -left-28 h-[34rem] w-[34rem] rounded-full bg-[radial-gradient(circle,rgba(99,102,241,0.14)_0%,transparent_70%)]" />
+        <div className="absolute -bottom-40 -right-24 h-[38rem] w-[38rem] rounded-full bg-[radial-gradient(circle,rgba(139,92,246,0.12)_0%,transparent_70%)]" />
+        <CursorGrid
+          cellSize={60}
+          color="#6366f1"
+          gridOpacity={0.05}
+          fillOpacity={0.04}
+          spotlight={0.35}
+          radius={120}
+          clickPulse={false}
+          intro={false}
+        />
+      </div>
+
       {/* Mobile backdrop */}
       {sidebarOpen && (
         <div
@@ -83,7 +102,7 @@ export default function AppShell({ children, user = null }) {
 
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-64 flex flex-col border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 transition-transform duration-200 ease-in-out lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 w-64 flex flex-col border-r border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-900/95 glass-sidebar transition-transform duration-200 ease-in-out lg:static lg:z-10 lg:translate-x-0 ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
         aria-label="Sidebar navigation"
@@ -156,9 +175,9 @@ export default function AppShell({ children, user = null }) {
       </aside>
 
       {/* Main column */}
-      <div className="flex-1 flex flex-col min-w-0 min-h-0">
+      <div className="relative z-10 flex-1 flex flex-col min-w-0 min-h-0">
         {/* Top bar */}
-        <header className="sticky top-0 z-20 h-16 flex items-center justify-between gap-4 px-4 sm:px-6 lg:px-8 border-b border-zinc-200 dark:border-zinc-800 bg-white/80 dark:bg-zinc-900/80 backdrop-blur-md shrink-0">
+        <header className="relative z-20 h-16 flex items-center justify-between gap-4 px-4 sm:px-6 lg:px-8 glass-header shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"

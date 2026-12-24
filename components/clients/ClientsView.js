@@ -103,7 +103,7 @@ export default function ClientsView({
       </div>
 
       {/* Search & Status Filters */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+      <div className="glass flex flex-col md:flex-row md:items-center justify-between gap-3 rounded-xl p-4">
         <form
           onSubmit={handleSearchSubmit}
           className="flex flex-1 items-center gap-2"
@@ -155,7 +155,7 @@ export default function ClientsView({
 
       {/* Empty State */}
       {clients.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900/60 p-10 text-center">
+        <div className="glass rounded-xl p-10 text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">
             <Users className="h-6 w-6" />
           </div>
@@ -195,7 +195,7 @@ export default function ClientsView({
           }`}
         >
           {/* Desktop Table */}
-          <div className="hidden md:block overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
+          <div className="hidden md:block overflow-x-auto glass rounded-xl">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-950/40 text-xs font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
                 <tr>
@@ -271,7 +271,7 @@ export default function ClientsView({
             {clients.map((client) => (
               <div
                 key={client.id}
-                className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 space-y-3"
+                className="glass glass-hover rounded-xl p-4 space-y-3"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -342,7 +342,7 @@ export default function ClientsView({
 
           {/* Pagination */}
           {pagination.totalPages > 1 && (
-            <div className="flex items-center justify-between rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4 py-3 text-sm">
+            <div className="glass flex items-center justify-between rounded-xl px-4 py-3 text-sm">
               <p className="text-zinc-500 dark:text-zinc-400">
                 Page{" "}
                 <span className="font-medium text-zinc-900 dark:text-zinc-100">
