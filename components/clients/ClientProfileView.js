@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -24,7 +24,14 @@ import {
   Sparkles,
   Loader2,
   RefreshCw,
+  Share2,
+  Copy,
+  Check,
 } from "lucide-react";
+import ShareSummaryModal, {
+  copyTextToClipboard,
+  formatSummaryPlainText,
+} from "@/components/clients/ShareSummaryModal";
 import ClientStatusBadge from "@/components/clients/ClientStatusBadge";
 import ClientFormModal from "@/components/clients/ClientFormModal";
 import DeleteClientDialog from "@/components/clients/DeleteClientDialog";
@@ -149,6 +156,28 @@ export default function ClientProfileView({
   const [summarySuccess, setSummarySuccess] = useState("");
   const [aiSummary, setAiSummary] = useState(client.aiSummary);
   const [summaryOutdated, setSummaryOutdated] = useState(isAiSummaryOutdated);
+  const [shareSummaryOpen, setShareSummaryOpen] = useState(false);
+  const [emailMenuOpen, setEmailMenuOpen] = useState(false);
+  const [summaryCopied, setSummaryCopied] = useState(false);
+  const emailMenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!emailMenuOpen) return;
+    function handleOutside(e) {
+      if (emailMenuRef.current && !emailMenuRef.current.contains(e.target)) {
+        setEmailMenuOpen(false);
+      }
+    }
+    function handleEsc(e) {
+      if (e.key === "Escape") setEmailMenuOpen(false);
+    }
+    document.addEventListener("mousedown", handleOutside);
+    window.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      window.removeEventListener("keydown", handleEsc);
+    };
+  }, [emailMenuOpen]);
   const [actionError, setActionError] = useState("");
 
   const nowMs = useMemo(
@@ -361,6 +390,82 @@ export default function ClientProfileView({
       setSummaryError("Unable to generate AI summary right now.");
     } finally {
       setGeneratingSummary(false);
+    }
+  }
+
+  async function handleShareSummary() {
+    if (!aiSummary) return;
+    const plainText = formatSummaryPlainText(client, aiSummary);
+
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      try {
+        await navigator.share({
+          title: `${client.name} — Client Summary`,
+          text: plainText,
+        });
+        return;
+      } catch (err) {
+        if (err?.name === "AbortError") {
+          return;
+        }
+      }
+    }
+
+    setShareSummaryOpen(true);
+  }
+
+  async function handleCopySummary() {
+    if (!aiSummary) return;
+    setSummaryError("");
+    setSummarySuccess("");
+    const plainText = formatSummaryPlainText(client, aiSummary);
+    try {
+      await copyTextToClipboard(plainText);
+      setSummaryCopied(true);
+      setTimeout(() => setSummaryCopied(false), 2000);
+    } catch {
+      setSummaryError("Could not copy summary. Please try again.");
+    }
+  }
+
+  async function handleEmailSummary(provider) {
+    if (!aiSummary) return;
+    setSummaryError("");
+    setSummarySuccess("");
+    setEmailMenuOpen(false);
+
+    const to = client.email ? client.email.trim() : "";
+    const subject = `${client.name} — Summary`;
+    const body = formatSummaryPlainText(client, aiSummary);
+
+    const url =
+      provider === "gmail"
+        ? `https://mail.google.com/mail/?view=cm&fs=1${
+            to ? `&to=${encodeURIComponent(to)}` : ""
+          }&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+        : `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(
+            subject
+          )}&body=${encodeURIComponent(body)}`;
+
+    if (url.length > 2000) {
+      try {
+        await copyTextToClipboard(body);
+        setSummarySuccess(
+          "The summary is too long for an email link, so it has been copied to your clipboard. Open your email and paste it."
+        );
+      } catch {
+        setSummaryError(
+          "The summary is too long for an email link and could not be copied automatically."
+        );
+      }
+      return;
+    }
+
+    if (provider === "gmail") {
+      window.open(url, "_blank", "noopener,noreferrer");
+      setSummarySuccess("Opened Gmail. Review and send the email there.");
+    } else {
+      window.location.href = url;
     }
   }
 
@@ -586,27 +691,92 @@ export default function ClientProfileView({
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={handleGenerateSummary}
-                disabled={generatingSummary}
-                className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-60 cursor-pointer self-start sm:self-auto"
-              >
-                {generatingSummary ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : aiSummary ? (
-                  <RefreshCw className="h-3.5 w-3.5" />
-                ) : (
-                  <Sparkles className="h-3.5 w-3.5" />
+              <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto max-w-full">
+                {aiSummary && !generatingSummary && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleShareSummary}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                    >
+                      <Share2 className="h-3.5 w-3.5" />
+                      <span>Share</span>
+                    </button>
+
+                    <div ref={emailMenuRef} className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setEmailMenuOpen((v) => !v)}
+                        aria-expanded={emailMenuOpen}
+                        aria-haspopup="menu"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                      >
+                        <Mail className="h-3.5 w-3.5" />
+                        <span>Email</span>
+                      </button>
+
+                      {emailMenuOpen && (
+                        <div
+                          role="menu"
+                          className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-40 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white/95 dark:bg-zinc-900/95 p-1 shadow-lg z-30"
+                        >
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => handleEmailSummary("gmail")}
+                            className="w-full text-left rounded-md px-3 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                          >
+                            Gmail
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => handleEmailSummary("mailto")}
+                            className="w-full text-left rounded-md px-3 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                          >
+                            Mail app
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleCopySummary}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                    >
+                      {summaryCopied ? (
+                        <Check className="h-3.5 w-3.5 text-emerald-500" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" />
+                      )}
+                      <span>{summaryCopied ? "Copied" : "Copy"}</span>
+                    </button>
+                  </>
                 )}
-                <span>
-                  {generatingSummary
-                    ? "Generating..."
-                    : aiSummary
-                    ? "Regenerate summary"
-                    : "Generate summary"}
-                </span>
-              </button>
+
+                <button
+                  type="button"
+                  onClick={handleGenerateSummary}
+                  disabled={generatingSummary}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-60 cursor-pointer"
+                >
+                  {generatingSummary ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : aiSummary ? (
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  ) : (
+                    <Sparkles className="h-3.5 w-3.5" />
+                  )}
+                  <span>
+                    {generatingSummary
+                      ? "Generating..."
+                      : aiSummary
+                      ? "Regenerate summary"
+                      : "Generate summary"}
+                  </span>
+                </button>
+              </div>
             </div>
 
             {summarySuccess && (
@@ -1488,6 +1658,15 @@ export default function ClientProfileView({
             { id: client.id, name: client.name, company: client.company },
           ]}
           defaultClientId={client.id}
+        />
+      )}
+      {shareSummaryOpen && aiSummary && (
+        <ShareSummaryModal
+          key={aiSummary.generatedAt || "share-summary"}
+          isOpen={shareSummaryOpen}
+          onClose={() => setShareSummaryOpen(false)}
+          client={client}
+          aiSummary={aiSummary}
         />
       )}
     </div>
