@@ -248,6 +248,16 @@ const VoicePanel = forwardRef(function VoicePanel(
 ) {
   const router = useRouter();
   const recognitionRef = useRef(null);
+  const mediaRecorderRef = useRef(null);
+  const mediaStreamRef = useRef(null);
+  const audioContextRef = useRef(null);
+  const audioChunksRef = useRef([]);
+  const volumeIntervalRef = useRef(null);
+  const maxDurationTimerRef = useRef(null);
+  const autoHasSpokenRef = useRef(false);
+  const lastSpeechTimeRef = useRef(0);
+  const peakRmsRef = useRef(0);
+  const autoStopActionRef = useRef(true);
   const sessionIdRef = useRef(0);
   const committedTranscriptRef = useRef("");
   const sessionFinalRef = useRef("");
@@ -255,12 +265,14 @@ const VoicePanel = forwardRef(function VoicePanel(
   const hasSpokenRef = useRef(false);
   const shouldKeepListeningRef = useRef(false);
   const hadErrorRef = useRef(false);
-  const langRef = useRef("en-IN");
+  const langRef = useRef("auto");
   const transcriptRef = useRef("");
   const silenceTimerRef = useRef(null);
 
-  const [lang, setLang] = useState("en-IN");
+  const [lang, setLang] = useState("auto");
   const [recording, setRecording] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const [audioLevel, setAudioLevel] = useState(0);
   const [transcript, setTranscript] = useState("");
   const [speechNotice, setSpeechNotice] = useState("");
 
@@ -285,8 +297,15 @@ const VoicePanel = forwardRef(function VoicePanel(
   useEffect(() => {
     return () => {
       shouldKeepListeningRef.current = false;
+      autoStopActionRef.current = false;
       if (silenceTimerRef.current) {
         clearTimeout(silenceTimerRef.current);
+      }
+      if (volumeIntervalRef.current) {
+        clearInterval(volumeIntervalRef.current);
+      }
+      if (maxDurationTimerRef.current) {
+        clearTimeout(maxDurationTimerRef.current);
       }
       if (recognitionRef.current) {
         try {
@@ -295,17 +314,42 @@ const VoicePanel = forwardRef(function VoicePanel(
           // ignore cleanup stop errors
         }
       }
+      if (
+        mediaRecorderRef.current &&
+        mediaRecorderRef.current.state !== "inactive"
+      ) {
+        try {
+          mediaRecorderRef.current.stop();
+        } catch {
+          // ignore
+        }
+      }
+      if (mediaStreamRef.current) {
+        mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+      }
+      if (audioContextRef.current) {
+        audioContextRef.current.close().catch(() => {});
+      }
     };
   }, []);
 
   useEffect(() => {
     if (!isOpen) return;
     function onKeyDown(e) {
-      if (e.key === "Escape" && !parsing && !saving) {
+      if (e.key === "Escape" && !transcribing && !parsing && !saving) {
         shouldKeepListeningRef.current = false;
+        autoStopActionRef.current = false;
         if (silenceTimerRef.current) {
           clearTimeout(silenceTimerRef.current);
           silenceTimerRef.current = null;
+        }
+        if (volumeIntervalRef.current) {
+          clearInterval(volumeIntervalRef.current);
+          volumeIntervalRef.current = null;
+        }
+        if (maxDurationTimerRef.current) {
+          clearTimeout(maxDurationTimerRef.current);
+          maxDurationTimerRef.current = null;
         }
         if (recognitionRef.current) {
           try {
@@ -315,13 +359,32 @@ const VoicePanel = forwardRef(function VoicePanel(
           }
           recognitionRef.current = null;
         }
+        if (
+          mediaRecorderRef.current &&
+          mediaRecorderRef.current.state !== "inactive"
+        ) {
+          try {
+            mediaRecorderRef.current.stop();
+          } catch {
+            // ignore
+          }
+        }
+        if (mediaStreamRef.current) {
+          mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+          mediaStreamRef.current = null;
+        }
+        if (audioContextRef.current) {
+          audioContextRef.current.close().catch(() => {});
+          audioContextRef.current = null;
+        }
         setRecording(false);
+        setAudioLevel(0);
         onClose();
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isOpen, parsing, saving, onClose]);
+  }, [isOpen, transcribing, parsing, saving, onClose]);
 
   function mergeTranscriptParts(existing, addition) {
     const a = (existing || "").trim();
@@ -376,7 +439,258 @@ const VoicePanel = forwardRef(function VoicePanel(
     }
   }
 
-  function stopRecording() {
+  function pickSupportedAudioMimeType() {
+    if (typeof MediaRecorder === "undefined") return "";
+    const candidates = [
+      "audio/webm;codecs=opus",
+      "audio/webm",
+      "audio/mp4",
+      "audio/ogg;codecs=opus",
+    ];
+    for (const type of candidates) {
+      if (MediaRecorder.isTypeSupported(type)) {
+        return type;
+      }
+    }
+    return "";
+  }
+
+  function cleanupAutoAudio() {
+    if (volumeIntervalRef.current) {
+      clearInterval(volumeIntervalRef.current);
+      volumeIntervalRef.current = null;
+    }
+    if (maxDurationTimerRef.current) {
+      clearTimeout(maxDurationTimerRef.current);
+      maxDurationTimerRef.current = null;
+    }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
+    }
+    if (audioContextRef.current) {
+      audioContextRef.current.close().catch(() => {});
+      audioContextRef.current = null;
+    }
+    mediaRecorderRef.current = null;
+    setAudioLevel(0);
+  }
+
+  function stopAutoRecording({ shouldTranscribe = true } = {}) {
+    shouldKeepListeningRef.current = false;
+    autoStopActionRef.current = shouldTranscribe;
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== "inactive") {
+      try {
+        recorder.stop();
+      } catch {
+        cleanupAutoAudio();
+        setRecording(false);
+      }
+    } else {
+      cleanupAutoAudio();
+      setRecording(false);
+    }
+  }
+
+  async function transcribeAudioBlob(blob, mimeType) {
+    setTranscribing(true);
+    setSpeechNotice("");
+    setParseError("");
+
+    try {
+      const formData = new FormData();
+      const ext = mimeType.includes("mp4")
+        ? "m4a"
+        : mimeType.includes("ogg")
+        ? "ogg"
+        : "webm";
+      formData.append("audio", blob, `voice.${ext}`);
+
+      const res = await fetch("/api/voice/transcribe", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        setSpeechNotice(
+          `${
+            data?.error || "Transcription failed."
+          } You can switch to English (en-IN) or Hindi (hi-IN) mode, or type your command below.`
+        );
+        setTranscribing(false);
+        return;
+      }
+
+      if (!data?.hasSpeech || !data?.transcript?.trim()) {
+        setSpeechNotice(
+          "No speech detected. Please try again, switch to English (en-IN) or Hindi (hi-IN) mode, or type your command below."
+        );
+        setTranscribing(false);
+        return;
+      }
+
+      const spokenText = data.transcript.trim();
+      committedTranscriptRef.current = spokenText;
+      transcriptRef.current = spokenText;
+      setTranscript(spokenText);
+      setTranscribing(false);
+
+      await runParse(spokenText, { autoSaveIfCertain: true });
+    } catch {
+      setSpeechNotice(
+        "Unable to transcribe audio right now. You can switch to English (en-IN) or Hindi (hi-IN) mode, or type your command below."
+      );
+      setTranscribing(false);
+    }
+  }
+
+  async function startAutoRecording() {
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === "undefined"
+    ) {
+      shouldKeepListeningRef.current = false;
+      setSpeechNotice(
+        "Audio recording is not supported in this browser. Please switch to English (en-IN) or Hindi (hi-IN) mode, or type below."
+      );
+      return;
+    }
+
+    shouldKeepListeningRef.current = true;
+    autoStopActionRef.current = true;
+    autoHasSpokenRef.current = false;
+    lastSpeechTimeRef.current = 0;
+    peakRmsRef.current = 0;
+    audioChunksRef.current = [];
+
+    let audioCtx = null;
+    try {
+      const AudioCtx =
+        window.AudioContext || window.webkitAudioContext || null;
+      if (AudioCtx) {
+        audioCtx = new AudioCtx();
+        if (audioCtx.state === "suspended") {
+          audioCtx.resume().catch(() => {});
+        }
+        audioContextRef.current = audioCtx;
+      }
+
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!shouldKeepListeningRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        cleanupAutoAudio();
+        return;
+      }
+      mediaStreamRef.current = stream;
+
+      const mimeType = pickSupportedAudioMimeType();
+      const recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType })
+        : new MediaRecorder(stream);
+      const effectiveMime = recorder.mimeType || mimeType || "audio/webm";
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+
+      recorder.onstop = () => {
+        const chunks = audioChunksRef.current;
+        const shouldTranscribe = autoStopActionRef.current;
+        const hadSpeech =
+          autoHasSpokenRef.current ||
+          (shouldTranscribe && peakRmsRef.current > 0.008);
+        audioChunksRef.current = [];
+        cleanupAutoAudio();
+        setRecording(false);
+
+        if (!shouldTranscribe) {
+          return;
+        }
+
+        if (!hadSpeech || chunks.length === 0) {
+          setSpeechNotice(
+            "No speech detected. Please try again, switch to English (en-IN) or Hindi (hi-IN) mode, or type your command below."
+          );
+          return;
+        }
+
+        const blob = new Blob(chunks, { type: effectiveMime });
+        transcribeAudioBlob(blob, effectiveMime);
+      };
+
+      if (audioCtx) {
+        const source = audioCtx.createMediaStreamSource(stream);
+        const analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 1024;
+        source.connect(analyser);
+        const dataArray = new Uint8Array(analyser.fftSize);
+        const SPEECH_THRESHOLD = 0.018;
+
+        volumeIntervalRef.current = setInterval(() => {
+          if (!shouldKeepListeningRef.current) return;
+          analyser.getByteTimeDomainData(dataArray);
+          let sumSq = 0;
+          for (let i = 0; i < dataArray.length; i += 1) {
+            const normalized = (dataArray[i] - 128) / 128;
+            sumSq += normalized * normalized;
+          }
+          const rms = Math.sqrt(sumSq / dataArray.length);
+          if (rms > peakRmsRef.current) {
+            peakRmsRef.current = rms;
+          }
+
+          const level = Math.min(100, Math.round(rms * 420));
+          setAudioLevel(level);
+
+          if (rms > SPEECH_THRESHOLD) {
+            autoHasSpokenRef.current = true;
+            lastSpeechTimeRef.current = Date.now();
+          } else if (
+            autoHasSpokenRef.current &&
+            Date.now() - lastSpeechTimeRef.current >= 5000
+          ) {
+            stopAutoRecording({ shouldTranscribe: true });
+          }
+        }, 80);
+      }
+
+      maxDurationTimerRef.current = setTimeout(() => {
+        if (!shouldKeepListeningRef.current) return;
+        stopAutoRecording({ shouldTranscribe: autoHasSpokenRef.current });
+      }, 60000);
+
+      recorder.start(250);
+      setRecording(true);
+    } catch (err) {
+      cleanupAutoAudio();
+      shouldKeepListeningRef.current = false;
+      setRecording(false);
+      if (
+        err?.name === "NotAllowedError" ||
+        err?.name === "PermissionDeniedError"
+      ) {
+        setSpeechNotice(
+          "Microphone permission was denied. You can still type your command below."
+        );
+      } else {
+        setSpeechNotice(
+          "Could not start microphone. You can switch to English (en-IN) or Hindi (hi-IN) mode, or type your command below."
+        );
+      }
+    }
+  }
+
+  function stopRecording({ discardAuto = false } = {}) {
+    if (mediaRecorderRef.current || mediaStreamRef.current) {
+      stopAutoRecording({ shouldTranscribe: !discardAuto });
+      return;
+    }
     shouldKeepListeningRef.current = false;
     sessionIdRef.current += 1;
     clearSilenceTimer();
@@ -534,6 +848,17 @@ const VoicePanel = forwardRef(function VoicePanel(
     setSpeechNotice("");
     setParseError("");
 
+    if (langRef.current === "auto") {
+      if (
+        shouldKeepListeningRef.current &&
+        (mediaRecorderRef.current || mediaStreamRef.current)
+      ) {
+        return;
+      }
+      startAutoRecording();
+      return;
+    }
+
     if (shouldKeepListeningRef.current && recognitionRef.current) {
       return;
     }
@@ -571,6 +896,8 @@ const VoicePanel = forwardRef(function VoicePanel(
     hasSpokenRef.current = false;
     transcriptRef.current = "";
     clearSilenceTimer();
+    setTranscribing(false);
+    setAudioLevel(0);
     setTranscript("");
     setSpeechNotice("");
     setParseError("");
@@ -788,10 +1115,10 @@ const VoicePanel = forwardRef(function VoicePanel(
           <button
             type="button"
             onClick={() => {
-              stopRecording();
+              stopRecording({ discardAuto: true });
               onClose();
             }}
-            disabled={parsing || saving}
+            disabled={transcribing || parsing || saving}
             className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-50 cursor-pointer"
             aria-label="Close voice panel"
           >
@@ -844,7 +1171,19 @@ const VoicePanel = forwardRef(function VoicePanel(
             >
               <button
                 type="button"
-                disabled={recording}
+                disabled={recording || transcribing}
+                onClick={() => setLang("auto")}
+                className={`rounded-md px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                  lang === "auto"
+                    ? "bg-indigo-600 text-white"
+                    : "text-zinc-600 dark:text-zinc-300"
+                }`}
+              >
+                Auto
+              </button>
+              <button
+                type="button"
+                disabled={recording || transcribing}
                 onClick={() => setLang("en-IN")}
                 className={`rounded-md px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
                   lang === "en-IN"
@@ -856,7 +1195,7 @@ const VoicePanel = forwardRef(function VoicePanel(
               </button>
               <button
                 type="button"
-                disabled={recording}
+                disabled={recording || transcribing}
                 onClick={() => setLang("hi-IN")}
                 className={`rounded-md px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
                   lang === "hi-IN"
@@ -870,16 +1209,42 @@ const VoicePanel = forwardRef(function VoicePanel(
 
             <div className="flex items-center gap-2.5">
               {recording && (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/50 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                <span className="inline-flex items-center gap-2 rounded-full border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/50 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
                   <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                  Listening...
+                  <span>Listening...</span>
+                  {lang === "auto" && (
+                    <span
+                      className="inline-flex items-end gap-0.5 h-3"
+                      aria-hidden="true"
+                    >
+                      {[0.25, 0.5, 0.75, 1].map((threshold, idx) => (
+                        <span
+                          key={idx}
+                          className="w-0.5 rounded-full bg-emerald-500 transition-all duration-75"
+                          style={{
+                            height: `${Math.max(
+                              25,
+                              Math.min(100, Math.round(audioLevel * threshold))
+                            )}%`,
+                          }}
+                        />
+                      ))}
+                    </span>
+                  )}
+                </span>
+              )}
+
+              {transcribing && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50 dark:bg-indigo-950/50 px-2.5 py-1 text-xs font-medium text-indigo-700 dark:text-indigo-300">
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  <span>Transcribing...</span>
                 </span>
               )}
 
               <button
                 type="button"
                 onClick={handleToggleRecording}
-                disabled={parsing || saving}
+                disabled={transcribing || parsing || saving}
                 className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors cursor-pointer ${
                   recording
                     ? "bg-red-600 text-white hover:bg-red-700"
@@ -921,7 +1286,7 @@ const VoicePanel = forwardRef(function VoicePanel(
               value={transcript}
               onChange={(e) => {
                 if (recording || shouldKeepListeningRef.current) {
-                  stopRecording();
+                  stopRecording({ discardAuto: true });
                 }
                 setTranscript(e.target.value);
                 committedTranscriptRef.current = e.target.value;
@@ -947,7 +1312,7 @@ const VoicePanel = forwardRef(function VoicePanel(
             <button
               type="button"
               onClick={handleParse}
-              disabled={parsing || saving || transcript.trim().length < 2}
+              disabled={transcribing || parsing || saving || transcript.trim().length < 2}
               className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
             >
               {parsing ? (

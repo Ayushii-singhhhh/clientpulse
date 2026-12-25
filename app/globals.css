@@ -111,4 +111,26 @@ body {
       border-right: 1px solid rgba(255, 255, 255, 0.1);
     }
   }
+
+  html[data-sidebar-collapsed="true"] .desktop-sidebar {
+    width: 4.5rem;
+  }
+
+  html[data-sidebar-collapsed="true"] .sidebar-label,
+  html[data-sidebar-collapsed="true"] .sidebar-footer-card {
+    display: none;
+  }
+
+  html[data-sidebar-collapsed="true"] .sidebar-header {
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+    justify-content: center;
+    gap: 0.25rem;
+  }
+
+  html[data-sidebar-collapsed="true"] .sidebar-nav-link {
+    justify-content: center;
+    padding-left: 0;
+    padding-right: 0;
+  }
 }

@@ -14,6 +14,8 @@ import {
   LogOut,
   Mic,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { logoutAction } from "@/app/actions/auth";
 import { undoVoiceCommandAction } from "@/app/actions/voice";
@@ -54,6 +56,29 @@ function getIsMaxWidth767() {
   return window.matchMedia("(max-width: 767px)").matches;
 }
 
+const SIDEBAR_STORAGE_KEY = "clientpulse.sidebarCollapsed";
+const SIDEBAR_EVENT = "clientpulse-sidebar-change";
+
+function subscribeSidebarCollapsed(callback) {
+  window.addEventListener(SIDEBAR_EVENT, callback);
+  window.addEventListener("storage", callback);
+  return () => {
+    window.removeEventListener(SIDEBAR_EVENT, callback);
+    window.removeEventListener("storage", callback);
+  };
+}
+
+function getSidebarCollapsed() {
+  try {
+    if (document.documentElement.dataset.sidebarCollapsed === "true") {
+      return true;
+    }
+    return localStorage.getItem(SIDEBAR_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
 export default function AppShell({ children, user = null }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -62,6 +87,7 @@ export default function AppShell({ children, user = null }) {
   const toastTimerRef = useRef(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [voiceOpen, setVoiceOpen] = useState(false);
+  const [hasOpenModal, setHasOpenModal] = useState(false);
   const [voiceToast, setVoiceToast] = useState(null);
   const [undoing, setUndoing] = useState(false);
   const isMobile = useSyncExternalStore(
@@ -69,6 +95,30 @@ export default function AppShell({ children, user = null }) {
     getIsMaxWidth767,
     () => false
   );
+  const sidebarCollapsed = useSyncExternalStore(
+    subscribeSidebarCollapsed,
+    getSidebarCollapsed,
+    () => false
+  );
+
+  function toggleSidebarCollapsed() {
+    const next = !sidebarCollapsed;
+    try {
+      localStorage.setItem(SIDEBAR_STORAGE_KEY, String(next));
+    } catch {
+      // ignore storage errors
+    }
+    try {
+      if (next) {
+        document.documentElement.dataset.sidebarCollapsed = "true";
+      } else {
+        delete document.documentElement.dataset.sidebarCollapsed;
+      }
+      window.dispatchEvent(new Event(SIDEBAR_EVENT));
+    } catch {
+      // ignore DOM/event errors
+    }
+  }
 
   useEffect(() => {
     if (mainRef.current) {
@@ -84,6 +134,25 @@ export default function AppShell({ children, user = null }) {
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
+  useEffect(() => {
+    const checkModals = () => {
+      const found = Boolean(
+        document.querySelector(
+          '[role="dialog"], [aria-modal="true"], .fixed.inset-0.z-50'
+        )
+      );
+      setHasOpenModal(found);
+    };
+    const observer = new MutationObserver(checkModals);
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["class", "role", "aria-modal"],
+    });
+    return () => observer.disconnect();
   }, []);
 
   useEffect(() => {
@@ -175,22 +244,38 @@ export default function AppShell({ children, user = null }) {
 
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-64 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] flex flex-col border-r border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-900/95 glass-sidebar transition-transform duration-200 ease-in-out lg:static lg:z-10 lg:translate-x-0 ${
+        className={`desktop-sidebar fixed inset-y-0 left-0 z-40 w-64 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] flex flex-col border-r border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-900/95 glass-sidebar transition-transform duration-200 ease-in-out lg:static lg:relative lg:z-30 lg:translate-x-0 lg:transition-[width] lg:duration-200 lg:ease-in-out ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
         aria-label="Sidebar navigation"
       >
+        <button
+          type="button"
+          onClick={toggleSidebarCollapsed}
+          aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          aria-expanded={!sidebarCollapsed}
+          title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          className="hidden lg:flex items-center justify-center absolute right-0 top-8 translate-x-1/2 -translate-y-1/2 z-40 h-7 w-7 rounded-full border border-zinc-700 bg-zinc-900 text-zinc-300 hover:bg-zinc-800 hover:text-white shadow-sm transition-colors cursor-pointer"
+        >
+          {sidebarCollapsed ? (
+            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+          ) : (
+            <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          )}
+        </button>
+
         {/* Brand */}
-        <div className="h-16 flex items-center justify-between px-5 border-b border-zinc-200 dark:border-zinc-800 shrink-0">
+        <div className="sidebar-header h-16 flex items-center justify-between px-5 border-b border-zinc-200 dark:border-zinc-800 shrink-0">
           <Link
             href="/"
             onClick={() => setSidebarOpen(false)}
-            className="flex items-center gap-2.5 font-semibold tracking-tight"
+            aria-label="ClientPulse Dashboard"
+            className="flex items-center gap-2.5 font-semibold tracking-tight min-w-0"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-xs">
-              <Activity className="h-4 w-4" />
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-xs">
+              <Activity className="h-4 w-4" aria-hidden="true" />
             </span>
-            <span className="text-base text-zinc-900 dark:text-zinc-100">
+            <span className="sidebar-label text-base text-zinc-900 dark:text-zinc-100 truncate">
               ClientPulse
             </span>
           </Link>
@@ -205,7 +290,11 @@ export default function AppShell({ children, user = null }) {
         </div>
 
         {/* Navigation */}
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+        <nav
+          className={`flex-1 px-3 py-4 space-y-1 ${
+            sidebarCollapsed ? "overflow-y-auto lg:overflow-visible" : "overflow-y-auto"
+          }`}
+        >
           {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
             const isActive =
               href === "/" ? pathname === "/" : pathname.startsWith(href);
@@ -215,27 +304,38 @@ export default function AppShell({ children, user = null }) {
                 key={href}
                 href={href}
                 onClick={() => setSidebarOpen(false)}
-                className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                aria-label={label}
+                aria-current={isActive ? "page" : undefined}
+                className={`sidebar-nav-link group relative flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
                   isActive
                     ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
                     : "text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800/70"
                 }`}
               >
                 <Icon
+                  aria-hidden="true"
                   className={`h-4 w-4 shrink-0 ${
                     isActive
                       ? "text-indigo-600 dark:text-indigo-400"
                       : "text-zinc-400 dark:text-zinc-500"
                   }`}
                 />
-                <span>{label}</span>
+                <span className="sidebar-label truncate">{label}</span>
+                {sidebarCollapsed && (
+                  <span
+                    role="tooltip"
+                    className="pointer-events-none hidden lg:group-hover:block lg:group-focus-visible:block absolute left-full top-1/2 -translate-y-1/2 ml-3 z-50 whitespace-nowrap rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2.5 py-1 text-xs font-medium text-zinc-900 dark:text-zinc-100 shadow-lg"
+                  >
+                    {label}
+                  </span>
+                )}
               </Link>
             );
           })}
         </nav>
 
         {/* Sidebar footer */}
-        <div className="p-4 border-t border-zinc-200 dark:border-zinc-800 shrink-0">
+        <div className="sidebar-footer-card p-4 border-t border-zinc-200 dark:border-zinc-800 shrink-0">
           <div className="rounded-lg bg-zinc-100 dark:bg-zinc-800/70 px-3 py-2.5">
             <p className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
               Personal CRM
@@ -265,7 +365,7 @@ export default function AppShell({ children, user = null }) {
             </h1>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 flex-1 sm:flex-initial justify-end min-w-0">
             {user && (
               <>
                 <GlobalSearch />
@@ -276,12 +376,12 @@ export default function AppShell({ children, user = null }) {
                     setVoiceOpen(true);
                     voicePanelRef.current?.startListening();
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-2.5 sm:px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 transition-colors cursor-pointer"
+                  className="hidden md:inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 transition-colors cursor-pointer"
                   aria-label="Open voice command"
                   title="Voice command"
                 >
                   <Mic className="h-3.5 w-3.5" />
-                  <span className="hidden md:inline">Voice</span>
+                  <span>Voice</span>
                 </button>
 
                 <div className="flex items-center gap-2.5">
@@ -315,11 +415,26 @@ export default function AppShell({ children, user = null }) {
         {/* Page content */}
         <main
           ref={mainRef}
-          className="flex-1 min-h-0 overflow-y-auto p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-6 lg:p-8"
+          className="flex-1 min-h-0 overflow-y-auto p-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:p-6 sm:pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-6 lg:p-8"
         >
           <div className="max-w-7xl mx-auto">{children}</div>
         </main>
       </div>
+
+      {user && !voiceOpen && !sidebarOpen && !hasOpenModal && (
+        <button
+          type="button"
+          onClick={() => {
+            setVoiceOpen(true);
+            voicePanelRef.current?.startListening();
+          }}
+          className="fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-30 flex h-16 w-16 items-center justify-center rounded-full bg-indigo-600 text-white shadow-[0_8px_28px_rgba(99,102,241,0.45)] hover:bg-indigo-700 active:scale-95 transition-all cursor-pointer md:hidden"
+          aria-label="Open voice command"
+          title="Voice command"
+        >
+          <Mic className="h-6 w-6" />
+        </button>
+      )}
 
       {user && (
         <VoicePanel
