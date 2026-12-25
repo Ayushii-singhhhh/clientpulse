@@ -211,7 +211,28 @@ export default function ClientsView({
                 {clients.map((client) => (
                   <tr
                     key={client.id}
-                    className="hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors"
+                    onClick={(e) => {
+                      if (
+                        typeof window !== "undefined" &&
+                        window.getSelection()?.toString()
+                      ) {
+                        return;
+                      }
+                      if (
+                        e.target.closest(
+                          "a, button, input, select, textarea, [role='button']"
+                        )
+                      ) {
+                        return;
+                      }
+                      const href = `/clients/${client.id}`;
+                      if (e.metaKey || e.ctrlKey) {
+                        window.open(href, "_blank", "noopener,noreferrer");
+                      } else {
+                        router.push(href);
+                      }
+                    }}
+                    className="cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors"
                   >
                     <td className="px-5 py-4">
                       <Link
@@ -271,13 +292,26 @@ export default function ClientsView({
             {clients.map((client) => (
               <div
                 key={client.id}
-                className="glass glass-hover rounded-xl p-4 space-y-3"
+                className="relative glass glass-hover rounded-xl p-4 space-y-3 cursor-pointer hover:bg-zinc-800/40 transition-colors"
               >
+                <Link
+                  href={`/clients/${client.id}`}
+                  aria-label={`Open ${client.name}`}
+                  onClick={(e) => {
+                    if (
+                      typeof window !== "undefined" &&
+                      window.getSelection()?.toString()
+                    ) {
+                      e.preventDefault();
+                    }
+                  }}
+                  className="absolute inset-0 z-0 rounded-xl"
+                />
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <Link
                       href={`/clients/${client.id}`}
-                      className="text-base font-semibold text-zinc-900 dark:text-zinc-100 hover:text-indigo-600 dark:hover:text-indigo-400 block truncate"
+                      className="relative z-10 font-semibold text-base text-zinc-900 dark:text-zinc-100 hover:text-indigo-600 dark:hover:text-indigo-400 block truncate"
                     >
                       {client.name}
                     </Link>
@@ -310,7 +344,7 @@ export default function ClientsView({
                   )}
                 </div>
 
-                <div className="flex items-center justify-between pt-2 border-t border-zinc-100 dark:border-zinc-800">
+                <div className="relative z-10 flex items-center justify-between pt-2 border-t border-zinc-100 dark:border-zinc-800">
                   <Link
                     href={`/clients/${client.id}`}
                     className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline"

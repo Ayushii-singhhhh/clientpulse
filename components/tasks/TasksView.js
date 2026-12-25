@@ -389,8 +389,43 @@ export default function TasksView({
             return (
               <div
                 key={task.id}
-                className="glass glass-hover rounded-xl p-5 space-y-3"
+                onClick={
+                  task.client
+                    ? undefined
+                    : (e) => {
+                        if (
+                          typeof window !== "undefined" &&
+                          window.getSelection()?.toString()
+                        ) {
+                          return;
+                        }
+                        if (
+                          e.target.closest(
+                            "a, button, input, select, textarea, [role='button']"
+                          )
+                        ) {
+                          return;
+                        }
+                        openEditModal(task);
+                      }
+                }
+                className="relative glass glass-hover rounded-xl p-5 space-y-3 cursor-pointer hover:bg-zinc-800/40 transition-colors"
               >
+                {task.client && (
+                  <Link
+                    href={`/clients/${task.client.id}`}
+                    aria-label={`Open ${task.client.name} for ${task.title}`}
+                    onClick={(e) => {
+                      if (
+                        typeof window !== "undefined" &&
+                        window.getSelection()?.toString()
+                      ) {
+                        e.preventDefault();
+                      }
+                    }}
+                    className="absolute inset-0 z-0 rounded-xl"
+                  />
+                )}
                 <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                   <div className="space-y-1.5 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
@@ -432,7 +467,7 @@ export default function TasksView({
                       {task.client && (
                         <Link
                           href={`/clients/${task.client.id}`}
-                          className="font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+                          className="relative z-10 font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
                         >
                           {task.client.name}
                         </Link>
@@ -457,7 +492,7 @@ export default function TasksView({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="relative z-10 flex items-center gap-2 shrink-0">
                     <select
                       value={task.status}
                       disabled={busyTaskId === task.id}

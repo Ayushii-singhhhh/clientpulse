@@ -182,8 +182,21 @@ export default function DashboardView({ data }) {
             {dueReminders.map((task) => (
               <li
                 key={`rem-${task.id}`}
-                className="py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
+                className="relative py-3 px-2 -mx-2 rounded-lg hover:bg-zinc-800/40 transition-colors cursor-pointer flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
               >
+                <Link
+                  href={task.client ? `/clients/${task.client.id}` : "/tasks"}
+                  aria-label={`Open ${task.title}`}
+                  onClick={(e) => {
+                    if (
+                      typeof window !== "undefined" &&
+                      window.getSelection()?.toString()
+                    ) {
+                      e.preventDefault();
+                    }
+                  }}
+                  className="absolute inset-0 z-0 rounded-lg"
+                />
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate">
                     {task.title}
@@ -195,7 +208,7 @@ export default function DashboardView({ data }) {
                         {" · "}
                         <Link
                           href={`/clients/${task.client.id}`}
-                          className="text-indigo-600 dark:text-indigo-400 hover:underline"
+                          className="relative z-10 text-indigo-600 dark:text-indigo-400 hover:underline"
                         >
                           {task.client.name}
                         </Link>
@@ -208,7 +221,7 @@ export default function DashboardView({ data }) {
                   type="button"
                   disabled={busyTaskId === task.id}
                   onClick={() => handleStatusChange(task.id, "completed")}
-                  className="inline-flex items-center gap-1 self-start sm:self-auto rounded-md bg-emerald-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer shrink-0"
+                  className="relative z-10 inline-flex items-center gap-1 self-start sm:self-auto rounded-md bg-emerald-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer shrink-0"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   Mark Done
@@ -247,8 +260,25 @@ export default function DashboardView({ data }) {
               {todaysTasks.map((task) => (
                 <li
                   key={task.id}
-                  className="py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
+                  className="relative py-3 px-2 -mx-2 rounded-lg hover:bg-zinc-800/40 transition-colors cursor-pointer flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
                 >
+                  <Link
+                    href={
+                      task.client
+                        ? `/clients/${task.client.id}`
+                        : "/tasks?tab=today"
+                    }
+                    aria-label={`Open ${task.title}`}
+                    onClick={(e) => {
+                      if (
+                        typeof window !== "undefined" &&
+                        window.getSelection()?.toString()
+                      ) {
+                        e.preventDefault();
+                      }
+                    }}
+                    className="absolute inset-0 z-0 rounded-lg"
+                  />
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span
@@ -270,7 +300,7 @@ export default function DashboardView({ data }) {
                           {" · "}
                           <Link
                             href={`/clients/${task.client.id}`}
-                            className="text-indigo-600 dark:text-indigo-400 hover:underline"
+                            className="relative z-10 text-indigo-600 dark:text-indigo-400 hover:underline"
                           >
                             {task.client.name}
                           </Link>
@@ -286,7 +316,7 @@ export default function DashboardView({ data }) {
                       handleStatusChange(task.id, e.target.value)
                     }
                     aria-label={`Change status for ${task.title}`}
-                    className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium focus:outline-none cursor-pointer self-start sm:self-auto shrink-0 ${
+                    className={`relative z-10 rounded-lg border px-2.5 py-1.5 text-xs font-medium focus:outline-none cursor-pointer self-start sm:self-auto shrink-0 ${
                       STATUS_STYLES[task.status] || STATUS_STYLES.pending
                     }`}
                   >
@@ -326,8 +356,25 @@ export default function DashboardView({ data }) {
               {overdueTasks.map((task) => (
                 <li
                   key={task.id}
-                  className="py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
+                  className="relative py-3 px-2 -mx-2 rounded-lg hover:bg-zinc-800/40 transition-colors cursor-pointer flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
                 >
+                  <Link
+                    href={
+                      task.client
+                        ? `/clients/${task.client.id}`
+                        : "/tasks?tab=overdue"
+                    }
+                    aria-label={`Open ${task.title}`}
+                    onClick={(e) => {
+                      if (
+                        typeof window !== "undefined" &&
+                        window.getSelection()?.toString()
+                      ) {
+                        e.preventDefault();
+                      }
+                    }}
+                    className="absolute inset-0 z-0 rounded-lg"
+                  />
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="inline-flex items-center rounded-full border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/50 px-2 py-0.5 text-[11px] font-semibold text-red-700 dark:text-red-300">
@@ -344,7 +391,7 @@ export default function DashboardView({ data }) {
                           {" · "}
                           <Link
                             href={`/clients/${task.client.id}`}
-                            className="text-indigo-600 dark:text-indigo-400 hover:underline"
+                            className="relative z-10 text-indigo-600 dark:text-indigo-400 hover:underline"
                           >
                             {task.client.name}
                           </Link>
@@ -360,7 +407,7 @@ export default function DashboardView({ data }) {
                       handleStatusChange(task.id, e.target.value)
                     }
                     aria-label={`Change status for ${task.title}`}
-                    className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium focus:outline-none cursor-pointer self-start sm:self-auto shrink-0 ${
+                    className={`relative z-10 rounded-lg border px-2.5 py-1.5 text-xs font-medium focus:outline-none cursor-pointer self-start sm:self-auto shrink-0 ${
                       STATUS_STYLES[task.status] || STATUS_STYLES.pending
                     }`}
                   >
@@ -405,8 +452,25 @@ export default function DashboardView({ data }) {
               {upcomingFollowUps.map((task) => (
                 <li
                   key={task.id}
-                  className="py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
+                  className="relative py-3 px-2 -mx-2 rounded-lg hover:bg-zinc-800/40 transition-colors cursor-pointer flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
                 >
+                  <Link
+                    href={
+                      task.client
+                        ? `/clients/${task.client.id}`
+                        : "/tasks?tab=upcoming"
+                    }
+                    aria-label={`Open ${task.title}`}
+                    onClick={(e) => {
+                      if (
+                        typeof window !== "undefined" &&
+                        window.getSelection()?.toString()
+                      ) {
+                        e.preventDefault();
+                      }
+                    }}
+                    className="absolute inset-0 z-0 rounded-lg"
+                  />
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate">
                       {task.title}
@@ -414,7 +478,7 @@ export default function DashboardView({ data }) {
                     {task.client && (
                       <Link
                         href={`/clients/${task.client.id}`}
-                        className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline"
+                        className="relative z-10 text-xs text-indigo-600 dark:text-indigo-400 hover:underline"
                       >
                         {task.client.name}
                       </Link>
