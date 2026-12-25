@@ -248,7 +248,11 @@ const VoicePanel = forwardRef(function VoicePanel(
 ) {
   const router = useRouter();
   const recognitionRef = useRef(null);
+  const sessionIdRef = useRef(0);
   const committedTranscriptRef = useRef("");
+  const sessionFinalRef = useRef("");
+  const sessionInterimRef = useRef("");
+  const hasSpokenRef = useRef(false);
   const shouldKeepListeningRef = useRef(false);
   const hadErrorRef = useRef(false);
   const langRef = useRef("en-IN");
@@ -263,6 +267,7 @@ const VoicePanel = forwardRef(function VoicePanel(
   const [parsing, setParsing] = useState(false);
   const [parseError, setParseError] = useState("");
   const [preview, setPreview] = useState(null);
+  const [questionResult, setQuestionResult] = useState(null);
 
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
@@ -318,6 +323,33 @@ const VoicePanel = forwardRef(function VoicePanel(
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isOpen, parsing, saving, onClose]);
 
+  function mergeTranscriptParts(existing, addition) {
+    const a = (existing || "").trim();
+    const b = (addition || "").trim();
+    if (!a) return b;
+    if (!b) return a;
+
+    const aLower = a.toLowerCase();
+    const bLower = b.toLowerCase();
+    if (aLower === bLower || aLower.endsWith(` ${bLower}`)) {
+      return a;
+    }
+
+    const aWords = a.split(/\s+/);
+    const bWords = b.split(/\s+/);
+    const maxOverlap = Math.min(aWords.length, bWords.length, 6);
+    for (let len = maxOverlap; len >= 1; len -= 1) {
+      const aTail = aWords.slice(-len).join(" ").toLowerCase();
+      const bHead = bWords.slice(0, len).join(" ").toLowerCase();
+      if (aTail === bHead) {
+        const rest = bWords.slice(len).join(" ");
+        return rest ? `${a} ${rest}` : a;
+      }
+    }
+
+    return `${a} ${b}`;
+  }
+
   function clearSilenceTimer() {
     if (silenceTimerRef.current) {
       clearTimeout(silenceTimerRef.current);
@@ -325,21 +357,49 @@ const VoicePanel = forwardRef(function VoicePanel(
     }
   }
 
-  function stopRecording() {
-    shouldKeepListeningRef.current = false;
-    clearSilenceTimer();
-    if (recognitionRef.current) {
+  function teardownRecognition() {
+    const current = recognitionRef.current;
+    if (!current) return;
+    recognitionRef.current = null;
+    current.onresult = null;
+    current.onspeechstart = null;
+    current.onerror = null;
+    current.onend = null;
+    try {
+      current.abort();
+    } catch {
       try {
-        recognitionRef.current.stop();
+        current.stop();
       } catch {
         // ignore
       }
-      recognitionRef.current = null;
     }
+  }
+
+  function stopRecording() {
+    shouldKeepListeningRef.current = false;
+    sessionIdRef.current += 1;
+    clearSilenceTimer();
+    const pending = mergeTranscriptParts(
+      sessionFinalRef.current,
+      sessionInterimRef.current
+    );
+    if (pending) {
+      committedTranscriptRef.current = mergeTranscriptParts(
+        committedTranscriptRef.current,
+        pending
+      );
+      sessionFinalRef.current = "";
+      sessionInterimRef.current = "";
+      transcriptRef.current = committedTranscriptRef.current;
+      setTranscript(committedTranscriptRef.current);
+    }
+    teardownRecognition();
     setRecording(false);
   }
 
   function scheduleSilenceAutoParse() {
+    if (!hasSpokenRef.current || !shouldKeepListeningRef.current) return;
     clearSilenceTimer();
     silenceTimerRef.current = setTimeout(() => {
       silenceTimerRef.current = null;
@@ -348,43 +408,67 @@ const VoicePanel = forwardRef(function VoicePanel(
       if (currentText.length < 2) return;
       stopRecording();
       runParse(currentText, { autoSaveIfCertain: true });
-    }, 3000);
+    }, 5000);
   }
 
   function createAndStartSession(SpeechRecognition) {
+    teardownRecognition();
+    const mySessionId = sessionIdRef.current + 1;
+    sessionIdRef.current = mySessionId;
+    sessionFinalRef.current = "";
+    sessionInterimRef.current = "";
+
     try {
       const recognition = new SpeechRecognition();
       recognition.lang = langRef.current;
       recognition.continuous = true;
       recognition.interimResults = true;
 
-      recognition.onresult = (event) => {
-        let finalChunk = "";
-        let interimChunk = "";
+      recognition.onspeechstart = () => {
+        if (sessionIdRef.current !== mySessionId) return;
+        if (hasSpokenRef.current && shouldKeepListeningRef.current) {
+          scheduleSilenceAutoParse();
+        }
+      };
 
-        for (let i = event.resultIndex; i < event.results.length; i += 1) {
-          const piece = event.results[i][0]?.transcript || "";
+      recognition.onresult = (event) => {
+        if (sessionIdRef.current !== mySessionId) return;
+
+        let sessionFinal = "";
+        let sessionInterim = "";
+
+        for (let i = 0; i < event.results.length; i += 1) {
+          const piece = (event.results[i][0]?.transcript || "").trim();
+          if (!piece) continue;
           if (event.results[i].isFinal) {
-            finalChunk += `${piece} `;
+            sessionFinal += (sessionFinal ? " " : "") + piece;
           } else {
-            interimChunk += piece;
+            sessionInterim += (sessionInterim ? " " : "") + piece;
           }
         }
 
-        if (finalChunk) {
-          committedTranscriptRef.current += finalChunk;
-        }
+        sessionFinalRef.current = sessionFinal;
+        sessionInterimRef.current = sessionInterim;
 
-        const nextTranscript = `${committedTranscriptRef.current}${interimChunk}`.trimStart();
+        const withFinal = mergeTranscriptParts(
+          committedTranscriptRef.current,
+          sessionFinal
+        );
+        const nextTranscript = mergeTranscriptParts(withFinal, sessionInterim);
         transcriptRef.current = nextTranscript;
         setTranscript(nextTranscript);
 
-        if ((finalChunk.trim() || interimChunk.trim()) && shouldKeepListeningRef.current) {
+        if (
+          (sessionFinal || sessionInterim) &&
+          shouldKeepListeningRef.current
+        ) {
+          hasSpokenRef.current = true;
           scheduleSilenceAutoParse();
         }
       };
 
       recognition.onerror = (event) => {
+        if (sessionIdRef.current !== mySessionId) return;
         hadErrorRef.current = true;
         shouldKeepListeningRef.current = false;
         clearSilenceTimer();
@@ -405,6 +489,23 @@ const VoicePanel = forwardRef(function VoicePanel(
       };
 
       recognition.onend = () => {
+        if (sessionIdRef.current !== mySessionId) return;
+
+        const sessionText = mergeTranscriptParts(
+          sessionFinalRef.current,
+          sessionInterimRef.current
+        );
+        if (sessionText) {
+          committedTranscriptRef.current = mergeTranscriptParts(
+            committedTranscriptRef.current,
+            sessionText
+          );
+          transcriptRef.current = committedTranscriptRef.current;
+          setTranscript(committedTranscriptRef.current);
+        }
+        sessionFinalRef.current = "";
+        sessionInterimRef.current = "";
+
         if (shouldKeepListeningRef.current && !hadErrorRef.current) {
           createAndStartSession(SpeechRecognition);
           return;
@@ -417,6 +518,7 @@ const VoicePanel = forwardRef(function VoicePanel(
       recognition.start();
       setRecording(true);
     } catch {
+      if (sessionIdRef.current !== mySessionId) return;
       hadErrorRef.current = true;
       shouldKeepListeningRef.current = false;
       clearSilenceTimer();
@@ -451,20 +553,29 @@ const VoicePanel = forwardRef(function VoicePanel(
 
     hadErrorRef.current = false;
     shouldKeepListeningRef.current = true;
-    committedTranscriptRef.current = transcriptRef.current.trim()
-      ? `${transcriptRef.current.trim()} `
-      : "";
+    committedTranscriptRef.current = transcriptRef.current.trim();
+    hasSpokenRef.current = committedTranscriptRef.current.length >= 2;
+    if (hasSpokenRef.current) {
+      scheduleSilenceAutoParse();
+    } else {
+      clearSilenceTimer();
+    }
 
     createAndStartSession(SpeechRecognition);
   }
 
   function resetStateKeepLanguage() {
     committedTranscriptRef.current = "";
+    sessionFinalRef.current = "";
+    sessionInterimRef.current = "";
+    hasSpokenRef.current = false;
     transcriptRef.current = "";
+    clearSilenceTimer();
     setTranscript("");
     setSpeechNotice("");
     setParseError("");
     setPreview(null);
+    setQuestionResult(null);
     setSaveError("");
     setDuplicateWarning(null);
     setSavedSummary(null);
@@ -570,20 +681,33 @@ const VoicePanel = forwardRef(function VoicePanel(
     }
   }
 
-  async function runParse(rawTranscript, { autoSaveIfCertain = false } = {}) {
+  async function runParse(
+    rawTranscript,
+    {
+      autoSaveIfCertain = false,
+      selectedClientId = null,
+      intentOverride = null,
+    } = {}
+  ) {
     if (recording) stopRecording();
     clearSilenceTimer();
     setParseError("");
     setSaveError("");
     setDuplicateWarning(null);
     setSavedSummary(null);
+    if (!selectedClientId) {
+      setQuestionResult(null);
+    }
     setParsing(true);
 
     try {
       const res = await fetch("/api/voice/parse", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ transcript: rawTranscript }),
+        body: JSON.stringify({
+          transcript: rawTranscript,
+          ...(selectedClientId ? { selectedClientId, intentOverride } : {}),
+        }),
       });
 
       const data = await res.json();
@@ -593,6 +717,14 @@ const VoicePanel = forwardRef(function VoicePanel(
         return;
       }
 
+      if (data.mode === "question") {
+        setPreview(null);
+        setQuestionResult(data);
+        setParsing(false);
+        return;
+      }
+
+      setQuestionResult(null);
       const nextPreview = buildPreviewFromParse(data.parsed, data.clientMatch);
       setParsing(false);
 
@@ -793,8 +925,11 @@ const VoicePanel = forwardRef(function VoicePanel(
                 }
                 setTranscript(e.target.value);
                 committedTranscriptRef.current = e.target.value;
+                sessionFinalRef.current = "";
+                sessionInterimRef.current = "";
+                transcriptRef.current = e.target.value;
               }}
-              placeholder='e.g. "Spoke with Acme Corp about website redesign, they need GST billing and mobile UI. Follow up tomorrow and send 50k quote."'
+              placeholder='Speak a command ("Add client...") or ask a question ("Which quotations are pending?")'
               className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             />
           </div>
@@ -820,9 +955,79 @@ const VoicePanel = forwardRef(function VoicePanel(
               ) : (
                 <Sparkles className="h-4 w-4" />
               )}
-              <span>{parsing ? "Parsing with AI..." : "Parse Command"}</span>
+              <span>{parsing ? "Thinking..." : "Parse / Ask"}</span>
             </button>
           </div>
+
+          {/* Ask CRM Result */}
+          {questionResult && (
+            <div className="space-y-4 pt-4 border-t border-zinc-200 dark:border-zinc-800">
+              {questionResult.status === "ambiguous_client" ? (
+                <div className="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 p-4 space-y-3">
+                  <p className="text-sm font-semibold text-amber-900 dark:text-amber-200">
+                    Which client did you mean?
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {(questionResult.candidates || []).map((cand) => (
+                      <button
+                        key={cand.id}
+                        type="button"
+                        disabled={parsing}
+                        onClick={() =>
+                          runParse(transcript, {
+                            autoSaveIfCertain: false,
+                            selectedClientId: cand.id,
+                            intentOverride: questionResult.intent,
+                          })
+                        }
+                        className="rounded-lg border border-amber-300 dark:border-amber-700 bg-white dark:bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:bg-amber-100 dark:hover:bg-amber-900/40 cursor-pointer"
+                      >
+                        {cand.name}
+                        {cand.company ? ` (${cand.company})` : ""}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/40 p-4 space-y-3">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                    CRM Answer
+                  </p>
+                  <p className="text-sm text-zinc-900 dark:text-zinc-100 whitespace-pre-wrap">
+                    {questionResult.answer}
+                  </p>
+
+                  {questionResult.sources?.length > 0 && (
+                    <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800 space-y-1.5">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                        Sources
+                      </p>
+                      <ul className="space-y-1">
+                        {questionResult.sources.map((src) => (
+                          <li key={src.id}>
+                            <Link
+                              href={src.href}
+                              onClick={onClose}
+                              className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs hover:bg-zinc-200/70 dark:hover:bg-zinc-800 transition-colors"
+                            >
+                              <span className="font-medium text-indigo-600 dark:text-indigo-400 truncate">
+                                {src.title}
+                              </span>
+                              {src.subtitle && (
+                                <span className="text-zinc-500 dark:text-zinc-400 shrink-0">
+                                  {src.subtitle}
+                                </span>
+                              )}
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Editable Preview */}
           {preview && (

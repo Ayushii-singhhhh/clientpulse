@@ -1,10 +1,15 @@
 import { connection } from "next/server";
 import { getCurrentUserId } from "@/lib/auth";
 import { voiceTranscriptRequestSchema } from "@/lib/validations/voice";
+import { askClassificationSchema } from "@/lib/validations/ask";
 import {
   parseVoiceCommandWithAI,
   matchClientsForUser,
 } from "@/lib/services/voice";
+import {
+  classifyVoiceTranscript,
+  answerCrmQuestion,
+} from "@/lib/services/ask";
 import { checkRateLimit } from "@/lib/rate-limit";
 
 export const maxDuration = 60;
@@ -45,7 +50,72 @@ export async function POST(request) {
     );
   }
 
-  const aiResult = await parseVoiceCommandWithAI(parsedInput.data.transcript);
+  const { transcript } = parsedInput.data;
+
+  // Handle client disambiguation follow-up for a question without re-classifying
+  if (
+    typeof body?.selectedClientId === "string" &&
+    body.selectedClientId.trim() &&
+    body?.intentOverride
+  ) {
+    const validatedIntent = askClassificationSchema.safeParse(
+      body.intentOverride
+    );
+    if (validatedIntent.success) {
+      const qRes = await answerCrmQuestion(
+        userId,
+        transcript,
+        validatedIntent.data,
+        body.selectedClientId.trim()
+      );
+      if (qRes.error) {
+        return Response.json(
+          { error: qRes.error },
+          { status: qRes.httpStatus || 500 }
+        );
+      }
+      return Response.json({ mode: "question", ...qRes });
+    }
+  }
+
+  const classified = await classifyVoiceTranscript(transcript);
+  if (classified.error) {
+    return Response.json(
+      { error: classified.error },
+      { status: classified.status || 500 }
+    );
+  }
+
+  if (
+    classified.classification.mode === "unsupported" ||
+    classified.classification.mode === "clarification"
+  ) {
+    return Response.json({
+      mode: "question",
+      status: "no_results",
+      answer:
+        classified.classification.message ||
+        "Please clarify which record you are referring to.",
+      sources: [],
+    });
+  }
+
+  if (classified.classification.mode === "question") {
+    const qRes = await answerCrmQuestion(
+      userId,
+      transcript,
+      classified.classification
+    );
+    if (qRes.error) {
+      return Response.json(
+        { error: qRes.error },
+        { status: qRes.httpStatus || 500 }
+      );
+    }
+    return Response.json({ mode: "question", ...qRes });
+  }
+
+  const aiResult = await parseVoiceCommandWithAI(transcript);
   if (aiResult.error) {
     return Response.json(
       { error: aiResult.error },
@@ -59,6 +129,7 @@ export async function POST(request) {
   );
 
   return Response.json({
+    mode: "command",
     parsed: aiResult.parsed,
     clientMatch,
   });
