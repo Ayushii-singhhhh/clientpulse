@@ -56,6 +56,16 @@ function getIsMaxWidth767() {
   return window.matchMedia("(max-width: 767px)").matches;
 }
 
+function subscribeTouchDevice(callback) {
+  const mq = window.matchMedia("(hover: none), (pointer: coarse)");
+  mq.addEventListener("change", callback);
+  return () => mq.removeEventListener("change", callback);
+}
+
+function getIsTouchDevice() {
+  return window.matchMedia("(hover: none), (pointer: coarse)").matches;
+}
+
 const SIDEBAR_STORAGE_KEY = "clientpulse.sidebarCollapsed";
 const SIDEBAR_EVENT = "clientpulse-sidebar-change";
 
@@ -93,6 +103,11 @@ export default function AppShell({ children, user = null }) {
   const isMobile = useSyncExternalStore(
     subscribeMaxWidth767,
     getIsMaxWidth767,
+    () => false
+  );
+  const isTouchDevice = useSyncExternalStore(
+    subscribeTouchDevice,
+    getIsTouchDevice,
     () => false
   );
   const sidebarCollapsed = useSyncExternalStore(
@@ -212,7 +227,7 @@ export default function AppShell({ children, user = null }) {
   const initials = getInitials(user?.name);
 
   return (
-    <div className="relative h-dvh overflow-hidden flex pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+    <div className="relative h-dvh overflow-hidden flex pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] bg-zinc-950 text-zinc-100">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
@@ -228,7 +243,7 @@ export default function AppShell({ children, user = null }) {
           radius={120}
           clickPulse={false}
           intro={false}
-          ambient={isMobile ? 0.35 : 0}
+          ambient={isTouchDevice || isMobile ? 0.45 : 0}
           dpr={isMobile ? 1.5 : undefined}
         />
       </div>

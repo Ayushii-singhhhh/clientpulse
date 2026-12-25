@@ -6,7 +6,7 @@ export default function manifest() {
     start_url: "/",
     display: "standalone",
     background_color: "#09090b",
-    theme_color: "#4f46e5",
+    theme_color: "#09090b",
     icons: [
       {
         src: "/icons/icon-192.png",
